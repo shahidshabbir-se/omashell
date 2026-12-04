@@ -490,39 +490,14 @@ Scope {
               Layout.fillHeight: true
               clip: true
 
-              // Two images: the next one decodes hidden while the current one
-              // stays up, so arrowing through clips never flashes an empty pane.
-              readonly property string wanted: root.imagePath
-                ? "file://" + root.imagePath.split("/").map(encodeURIComponent).join("/") : ""
-              property int front: 0
-              onWantedChanged: {
-                const back = images.itemAt(1 - previewPane.front)
-                if (!back) return
-                back.source = previewPane.wanted
-                if (back.status !== Image.Loading) previewPane.front = 1 - previewPane.front
-              }
-
-              Repeater {
-                id: images
-                model: 2
-
-                Image {
-                  required property int index
-                  anchors.fill: parent
-                  visible: index === previewPane.front && previewPane.wanted !== ""
-                  fillMode: Image.PreserveAspectFit
-                  asynchronous: true
-                  cache: true
-                  sourceSize.width: Math.max(1, Math.round(width * Screen.devicePixelRatio))
-                  sourceSize.height: Math.max(1, Math.round(height * Screen.devicePixelRatio))
-                  Component.onCompleted: if (index === 0) source = previewPane.wanted
-                  onStatusChanged: if (index !== previewPane.front && source === previewPane.wanted
-                    && status !== Image.Loading) previewPane.front = index
-                }
+              ImagePreview {
+                id: preview
+                anchors.fill: parent
+                imagePath: root.imagePath
               }
               Text {
                 anchors.fill: parent
-                visible: !previewPane.wanted && !root.detail?.color
+                visible: !preview.wanted && !root.detail?.color
                 text: root.detail?.text ?? ""
                 textFormat: Text.PlainText
                 wrapMode: Text.WrapAnywhere
