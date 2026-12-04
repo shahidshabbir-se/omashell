@@ -49,6 +49,10 @@ QtObject {
     : defaults.version
 
   readonly property bool clipboardEnabled: configReady && !!(raw && raw.clipboard && raw.clipboard.enabled === true)
+  readonly property string clipboardDuration: typeof raw?.clipboard?.historyDuration === "string"
+    ? raw.clipboard.historyDuration : "P1W"
+  readonly property var clipboardDisabledApplications: Array.isArray(raw?.clipboard?.disabledApplications)
+    ? raw.clipboard.disabledApplications : []
   readonly property var wallpaperLibrary: {
     var options = (raw && raw.wallpaper) || {}
     var library = { omarchy: options.omarchy }

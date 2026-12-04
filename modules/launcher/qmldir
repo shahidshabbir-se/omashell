@@ -1,0 +1,10 @@
+module qs.modules.launcher
+Launcher 1.0 Launcher.qml
+LauncherApps 1.0 LauncherApps.qml
+LauncherActionFeedback 1.0 LauncherActionFeedback.qml
+LauncherActionMenu 1.0 LauncherActionMenu.qml
+LauncherAliasEditor 1.0 LauncherAliasEditor.qml
+LauncherFooter 1.0 LauncherFooter.qml
+LauncherResultRow 1.0 LauncherResultRow.qml
+LauncherState 1.0 LauncherState.qml
+LauncherView 1.0 LauncherView.qml

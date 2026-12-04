@@ -71,7 +71,8 @@ stdenvNoCC.mkDerivation {
     runHook preInstall
     install -d "$out/share/omashell/bin" "$out/share/applications" "$out/bin"
     ln -s "${quickshell}/share/applications/org.quickshell.desktop" "$out/share/applications/org.quickshell.desktop"
-    cp -a assets common config modules shell.qml "$out/share/omashell/"
+    cp -a assets common config modules LICENSES shell.qml "$out/share/omashell/"
+    install -Dm644 LICENSES/omacast.txt "$out/share/licenses/omashell/omacast.txt"
     install -m755 bin/omashell "$out/bin/omashell"
     install -m755 bin/omashell-open-screenshot bin/omashell-screenshot "$out/share/omashell/bin/"
     ln -s "${omasnap}/bin/omasnap" "$out/bin/omasnap"

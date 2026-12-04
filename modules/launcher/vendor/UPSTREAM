@@ -1,0 +1,13 @@
+# Provenance for the byte-identical launcher files vendored in this directory.
+# Machine-readable; scripts/vendor-launcher-verify.sh reads it offline and
+# scripts/vendor-launcher-update.sh rewrites it. Do not edit by hand.
+#
+# Keys: `source` (owner/repo), `commit` (full 40-character SHA), `license`,
+# `license_file` (repo-relative notice), and one `file` line per vendored file:
+# upstream path, vendored name, SHA256 of the exact bytes.
+source typecraft-dev/oma-cast
+commit fdae22c38001ccf008d4d420e4350c054cc55f45
+license MIT
+license_file LICENSES/omacast.txt
+file core/Ranker.js Ranker.js 878941f747acd8129f281cd26b36ad5ee29589ed67fd976e353a754295404357
+file core/Frecency.js Frecency.js 51330a3fabf5b4edf79916fec931709cb9ca6202f952cba2b77747313f8d7ca6

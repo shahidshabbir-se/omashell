@@ -102,6 +102,18 @@ PanelWindow {
     return [leftSection, centerBeginSection, centerSection, centerEndSection, rightSection]
   }
 
+  // The coordinate a click on widgetId would hand its panel, in the bar's
+  // content coordinates, or -1 when no section draws that widget. Launcher and
+  // IPC dispatch use it to land exactly where a bar click would.
+  function anchorXFor(widgetId) {
+    var sections = root.barSections()
+    for (var i = 0; i < sections.length; i++) {
+      var x = sections[i].anchorXFor(String(widgetId || ""))
+      if (x >= 0) return root.mapSectionCoordinate(sections[i], x)
+    }
+    return -1
+  }
+
   function configSections() {
     return BarModel.configSections(Config.raw || Config.defaults, Config.defaults.bar)
   }

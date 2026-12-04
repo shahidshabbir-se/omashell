@@ -1,2 +1,3 @@
 module qs.modules.clipboard
 ClipboardMenu 1.0 ClipboardMenu.qml
+ClipboardStore 1.0 ClipboardStore.qml

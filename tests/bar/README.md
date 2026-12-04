@@ -52,6 +52,22 @@ node modules/bar/widgets/indicators/Model.test.js
 ./lint.sh
 ```
 
+## Launcher/bar panel anchor parity
+
+```sh
+./tests/bar/runtime/run-panel-anchor-test.sh
+```
+
+Runs a disposable headless Sway and this checkout's `shell.qml`. For every
+advertised panel command it opens the panel once from a bar activation and once
+through `runLauncher`, then asserts the two card bounds are identical (within
+1px), that the layer namespace matches, and that a second launcher invocation
+toggles the panel closed. Screenshots are kept under
+`OMASHELL_EVIDENCE_DIR` (default `/tmp/omashell-panel-anchor-evidence`).
+The shell gets a private system bus so opening hardware panels cannot touch the
+host Bluetooth adapter or UPower. Missing `sway`/Quickshell/grim/Pillow prints
+`SKIP`.
+
 ## Interaction/visual method
 
 Run Omashell and the Omarchy reference in a disposable Wayland session

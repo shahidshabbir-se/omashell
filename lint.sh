@@ -33,4 +33,8 @@ fi
 for file in "${shell_files[@]}"; do
   bash -n "$file"
 done
+
+bash scripts/vendor-launcher-verify.sh
+sha256sum --check modules/clipboard/vendor/checksums.sha256
+
 printf 'QML and Bash syntax checks passed.\n'

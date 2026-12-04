@@ -22,6 +22,8 @@ Get a configurable bar and focused panels for Wi-Fi, audio, notifications, weath
 - **Stay in control.** Share Wi-Fi, manage DNS for the active connection, run a speed test, review notification history, or pause notifications when you need focus.
 - **Shape the layout.** Arrange widgets across five bar sections and choose the bar position that works for your screen.
 - **Keep your flow.** Use keyboard navigation in supported panels, stay-awake controls, an audio visualizer, and screenshot capture tools.
+- **Find anything.** Press one key for a centered launcher that searches your applications and Omashell’s own commands, learns what you use, and gives each result its own actions (open, new window, favourites, aliases, disable with undo).
+- **Reuse what you copied.** Clipboard History keeps text, links, colours, files, and images, grouped into Pinned, Today, Yesterday, and Earlier, with a preview pane and per-entry actions.
 
 Some features depend on system services and optional helper tools. Omashell does not install or enable those system services for you.
 
@@ -74,7 +76,9 @@ Arrange widgets in `left`, `centerBegin`, `center`, `centerEnd`, and `right`; ch
 
 The music widget appears when an MPRIS player has active or paused playback. Existing user configurations retain their layout; add `"music"` to a bar section to enable it there.
 
-The clipboard history picker opens from a keybind, not the bar. See [clipboard setup and shortcuts](docs/installation.md#clipboard-history).
+The clipboard history picker opens from a keybind, not the bar. It follows [omacast’s Clipboard History](https://github.com/typecraft-dev/oma-cast#clipboard-history). See [clipboard setup and shortcuts](docs/installation.md#clipboard-history).
+
+The launcher is also opened from a keybind, not the bar. For example, add `bind = SUPER, SPACE, exec, omashell ipc call omashell toggleLauncher` to your Hyprland configuration. See [launcher setup](docs/installation.md#launcher) for the other IPC commands and supported command IDs.
 
 See [`modules/bar/WidgetRegistry.qml`](modules/bar/WidgetRegistry.qml) for widget IDs. Notification and widget state is kept in your XDG state directory, not in the installed application.
 
@@ -100,6 +104,10 @@ Notification delivery requires the shell to own the desktop notification service
 
 Run `./install.sh --check` to check the installer's required and optional tools. The Nix package supplies many helper executables, but your system still needs the relevant services configured and running. It does not enable them for you.
 
+## Built on
+
+The launcher's ranking and frecency, and Clipboard History's model, are adapted from [typecraft-dev/oma-cast](https://github.com/typecraft-dev/oma-cast) (MIT). The adapted files are pinned by commit and checksum, and their licence notice ships in [`LICENSES/omacast.txt`](LICENSES/omacast.txt). Omashell's UI, storage, transport, and shell integration are its own; nothing here requires Omarchy or omacast to be installed.
+
 ## Development
 
 Run the shell from this checkout inside a Hyprland session:
@@ -107,6 +115,8 @@ Run the shell from this checkout inside a Hyprland session:
 ```sh
 ./bin/omashell
 ```
+
+A second `./bin/omashell` for the same checkout and display only prints a message and exits: two instances would each draw a bar and a launcher, while IPC reaches just one of them. `./bin/omashell ipc call …` is unaffected.
 
 Check QML and Bash syntax with:
 

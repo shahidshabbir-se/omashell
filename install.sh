@@ -237,7 +237,7 @@ cleanup() {
   for build_dir in "${build_dirs[@]}"; do rm -rf -- "$build_dir"; done
 }
 trap cleanup EXIT
-cp -a -- "$here/assets" "$here/common" "$here/config" "$here/modules" "$here/bin" "$here/shell.qml" "$stage/"
+cp -a -- "$here/assets" "$here/common" "$here/config" "$here/modules" "$here/LICENSES" "$here/bin" "$here/shell.qml" "$stage/"
 if [[ -f $target/.omasnap-install && -x $target/bin/omasnap ]]; then
   install -m755 "$target/bin/omasnap" "$stage/bin/omasnap"
   printf '%s\n' 'omashell-managed-omasnap-v1' > "$stage/.omasnap-install"

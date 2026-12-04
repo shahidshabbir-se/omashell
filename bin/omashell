@@ -22,5 +22,43 @@ if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   export HYPRLAND_INSTANCE_SIGNATURE
 fi
 
+# With no Qt platform theme configured, a standalone Wayland session may
+# only have its icon theme set in the user's GTK settings. Let Qt/Quickshell
+# do the actual icon lookup, including theme inheritance and default icons.
+gtk_icon_theme() {
+  local file=$1 line='' in_settings=false
+  [[ -r $file ]] || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ ^[[:space:]]*\[([^]]+)\] ]]; then
+      in_settings=false
+      if [[ ${BASH_REMATCH[1]} == Settings ]]; then in_settings=true; fi
+    elif [[ $in_settings == true && $line =~ ^[[:space:]]*gtk-icon-theme-name[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$ ]]; then
+      printf '%s\n' "${BASH_REMATCH[1]}"
+      return
+    fi
+  done < "$file"
+  return 1
+}
+
+if [[ -z ${QS_ICON_THEME:-} && -z ${QT_QPA_PLATFORMTHEME:-} ]]; then
+  config_dir=${XDG_CONFIG_HOME:-${HOME:+$HOME/.config}}
+  if [[ $config_dir == /* ]] &&
+     icon_theme=$(gtk_icon_theme "$config_dir/gtk-3.0/settings.ini" || gtk_icon_theme "$config_dir/gtk-4.0/settings.ini"); then
+    export QS_ICON_THEME=$icon_theme
+  fi
+fi
+
 export OMASHELL_ROOT=$root
+
+# A second interactive shell for the same root and display draws a second bar
+# and a second launcher, while IPC reaches only one of them: the other's
+# windows then cannot be toggled and look like a launcher that never closes.
+# `omashell ipc …` (and any explicit argument) is left alone.
+if (($# == 0)); then
+  if "$qs_bin" -p "$root" ipc call omashell launcherState >/dev/null 2>&1; then
+    printf '%s\n' 'omashell: a shell is already running for this display; not starting a second one.' >&2
+    exit 0
+  fi
+fi
+
 exec "$qs_bin" -p "$root" "$@"

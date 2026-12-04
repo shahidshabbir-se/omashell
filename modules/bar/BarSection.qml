@@ -59,6 +59,19 @@ GridLayout {
       : slot.x + loader.x + loader.width / 2
   }
 
+  // The coordinate a click on widgetId would hand its panel, in this section's
+  // coordinates. -1 when this section does not draw that widget, so a caller
+  // outside the bar can fall back instead of guessing.
+  function anchorXFor(widgetId) {
+    for (var i = 0; i < widgets.count; i++) {
+      var slot = widgets.itemAt(i)
+      if (!slot || !slot.widgetId || slot.widgetId !== widgetId) continue
+      if (!slot.visible) return -1
+      return slot.activationAnchor()
+    }
+    return -1
+  }
+
   function setHovered(slot) {
     if (root.dragActive) {
       if (root.hoverSlot) root.tooltipLeft(root.hoverSlot)
@@ -185,6 +198,12 @@ GridLayout {
                                                                
       readonly property Item widgetItem: loader.item
       readonly property real contentWidth: loader.implicitWidth
+
+      // The same anchor the activation signals carry, for BarSection.anchorXFor.
+      function activationAnchor() {
+        return root.activationCoordinate(slot, loader)
+      }
+
                                                                                     
                                                                                     
                                                                                   

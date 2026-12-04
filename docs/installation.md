@@ -133,13 +133,86 @@ bind = SUPER CTRL, V, exec, omashell ipc call omashell toggleClipboard
 hl.bind("SUPER + CTRL + V", hl.dsp.exec_cmd("omashell ipc call omashell toggleClipboard"))
 ```
 
-Type to search the previews. Click **All**, **Text**, **Links**, **Colors**, **Images**, or **Files** to filter by type, or cycle through filters with **Tab** and **Shift+Tab**. Standalone CSS hex colors show a swatch in the list and preview without changing what gets pasted.
+The picker follows [omacast’s Clipboard History](https://github.com/typecraft-dev/oma-cast#clipboard-history): **Pinned**, **Today**, **Yesterday**, and **Earlier** on the left, with a preview and information on the right. **Ctrl+P** opens the type filter. **Ctrl+K** or a right-click opens the selected entry’s actions.
 
-Use **↑/↓** or **Ctrl+K/Ctrl+J** to select, and press **Enter** or click to paste. **Shift+Enter** copies without pasting. **Delete** removes the selected entry; **Shift+Delete** opens a clear-all confirmation. **Escape** clears the search, then resets the filter, then closes the picker. Automatic paste sends **Shift+Insert** with `wtype`; if `wtype` is missing or the target doesn't support that shortcut, paste manually from the clipboard.
+- **↑/↓** selects an entry. **Enter** or a click restores it and attempts to paste into the app you came from; **Ctrl+Enter** (or **Shift+Enter**) only copies. Automatic paste needs `wtype` and uses **Ctrl+Shift+V** in terminals, **Shift+Insert** elsewhere. If focus changes or automatic paste is unavailable, paste manually.
+- **Ctrl+Shift+P** pins or unpins an entry. **Ctrl+D** deletes it, and **Ctrl+Shift+D** asks before clearing all unpinned entries. **Ctrl+O** opens a link, email, or file entry with `xdg-open`. **Escape** dismisses a menu first, then clears the query/filter, then closes the picker.
+- One `wl-paste` watcher collects text, images, and URI-list file selections. It skips offers marked sensitive and uses the focused app as a best-effort exclusion for common password managers. Add app IDs to `clipboard.disabledApplications` for more exclusions. Apps that omit sensitive hints can still expose secrets; disable recording when needed.
 
-While clipboard history is enabled, Omashell captures text, PNG images, and `text/uri-list` file selections using `wl-clipboard`. History is local and unencrypted, stored in `${XDG_STATE_HOME:-~/.local/state}/omashell/clipboard/`, with up to 100 entries and 32 MiB of clipboard payloads. It skips clipboard offers marked sensitive, but not secrets copied by apps that omit that hint. Clear the history before disabling it if you don't want prior entries to remain on disk. Disabling history stops recording; clearing history does not clear the system clipboard.
+Turning recording off (`clipboard.enabled`) stops new captures but keeps the existing history readable, and unpinning or deleting still works. History is local and unencrypted, stored in the private `${XDG_STATE_HOME:-~/.local/state}/omashell/clipboard-history/` directory (`history.json` plus content-addressed payload files). Unpinned entries default to seven days, with a 1,000-entry / 32 MiB limit. Set `clipboard.historyDuration` to `P1D`, `P1W`, `P1M`, `P3M`, `P6M`, `P1Y`, or `unlimited`. Pinned entries are exempt. The previous SQLite history in `omashell/clipboard/` is left untouched and is not imported automatically. Neither Omarchy nor an omacast installation is required.
 
-The picker layout and shortcuts are inspired by [Omarchy's clipboard menu](https://github.com/omacom/omarchy/tree/b20d7876f5ec6a45d18b9e4383dc4b6d9e8492ab/shell/plugins/clipboard). Omashell does not use Omarchy's tools or history files.
+## Launcher
+
+The launcher is a centered overlay with no bar widget. Open it from a Hyprland exec binding:
+
+```ini
+bind = SUPER, SPACE, exec, omashell ipc call omashell toggleLauncher
+```
+
+```lua
+hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("omashell ipc call omashell toggleLauncher"))
+```
+
+Use `showLauncher` or `hideLauncher` instead of `toggleLauncher` when a binding should only open or close it. `launcherState` returns JSON with an `opened` boolean. `runLauncher ID` runs a launcher row directly, for example `omashell ipc call omashell runLauncher omashell:display`; it returns `false` when the row or command could not actually be dispatched.
+
+Run one shell per display. Two instances of the same checkout each draw a bar and a launcher, while IPC reaches only one of them, so their windows cannot be dismissed consistently; `bin/omashell` therefore refuses to start a second interactive instance and leaves IPC calls alone. The launcher closes before dispatching a row, and it unmaps immediately rather than fading out, so a launched app or overlay can never leave a half-drawn launcher behind.
+
+### App icons
+
+Named icons use the icon theme selected by Quickshell. If you have not set `QS_ICON_THEME` or `QT_QPA_PLATFORMTHEME`, `omashell` uses `gtk-icon-theme-name` from your GTK 3 settings, falling back to GTK 4 settings. An application that provides an absolute icon path uses that image instead. Restart Omashell after changing your icon theme.
+
+### Keys and behavior
+
+- Type to search by title, description, keyword, or configured alias. **Up/Down** move the selection and **Enter** opens it.
+- **Ctrl+K** opens the actions menu for the selected row. **Escape** closes only that menu and keeps the search text; the row menu also opens on right-click and from **Actions** in the footer. The menu's own search strip filters action labels and never edits the launcher query.
+- The menu is contextual and only lists actions the row supports: **Open Application** or **Run**, **Open New Window** for applications, **Copy Desktop ID** for applications, **Add to Favorites** / **Remove from Favorites** plus **Move Up/Down in Favorites**, **Set Alias** / **Change Alias** and **Remove Alias**, **Reset Ranking** for a learned row, and **Disable Application** or **Disable Command**.
+- Shortcuts are handled only when the selected row offers that action: **Shift+Enter** for a new application window, **Ctrl+Shift+C** to copy a desktop id, **Ctrl+Shift+F** to add or remove a favorite, **Ctrl+Alt+Up/Down** to reorder favorites, and **Alt+Shift+D** to disable.
+- **Set Alias** opens an inline editor seeded with the saved alias. **Enter** saves the trimmed value, an empty value clears the alias, and **Escape** cancels and restores focus to the launcher with the query unchanged.
+- **Disable** removes the row from search and shows feedback with an **Undo** button and the **Ctrl+T** shortcut. Undo is tied to the exact id that was disabled and restores it even if the selection or query changed; feedback stays available for 12 seconds.
+- **Escape** clears the current search first; pressing it again closes the launcher. Clicking outside closes it. The back arrow has the same effect as Escape.
+- Opening an application that is already running focuses its most recent window. A launch only updates learned usage after the desktop entry or command was dispatched successfully.
+- Commands close the launcher before opening their panel or picker, so the panel receives keyboard focus.
+
+Applications are read from XDG desktop entries, including `Hidden`, `NoDisplay`, `OnlyShowIn`, `NotShowIn`, and terminal applications. Their catalog ids are namespaced as `app:<desktop-id>` without the `.desktop` suffix, so the earlier example of an installed Firefox entry is `app:firefox`. Applications that need a terminal require a supported terminal emulator (`TERMINAL` or a known emulator on `PATH`).
+
+The launcher advertises the shell's own commands while the backing capability is available:
+
+| Area | Command ids |
+| --- | --- |
+| Appearance | `omashell:display`, `omashell:wallpaper` |
+| Connectivity | `omashell:network`, `omashell:bluetooth`, `omashell:wifi-share` |
+| Sound | `omashell:audio` |
+| Media | `omashell:music` |
+| Notifications | `omashell:notifications`, `omashell:dnd` |
+| Time | `omashell:calendar`, `omashell:weather`, `omashell:world-clock` |
+| Capture | `omashell:screenshot`, `omashell:open-latest-screenshot`, `omashell:edit-latest-screenshot` |
+| System | `omashell:power`, `omashell:clipboard` |
+
+The table lists the command ids the launcher can advertise. Entries whose backing capability is absent are omitted: `omashell:music` requires an MPRIS player with current playback, `omashell:power` requires a UPower battery, and `omashell:bluetooth` requires an adapter. `omashell:wifi-share` requires a connected, non-enterprise Wi-Fi network and `qrencode`. Screenshot rows need their helper on `PATH`: `omashell:screenshot` and `omashell:edit-latest-screenshot` need `omasnap`, and `omashell:open-latest-screenshot` needs `xdg-open`. Helper availability is checked when the shell starts, while panel-backed entries update as devices and playback change.
+
+`runLauncher` accepts those exact ids or an exact `app:<desktop-id>`; aliases such as `clipboard` or `display`, unknown ids, disabled entries, commands hidden by an unavailable capability, and unwired commands return `false`.
+
+Launcher usage, aliases, favorites, and disabled entries live in `${XDG_STATE_HOME:-~/.local/state}/omashell/launcher/launcher.json`. Favorites, aliases, disabled entries, and learned ranking are managed from the actions menu described above and written to that file immediately. **Copy Desktop ID** copies the exact desktop entry id with one `.desktop` suffix appended: the `org.telegram.desktop` entry copies as `org.telegram.desktop.desktop`, and a file named `foo.desktop.desktop` (Quickshell id `foo.desktop`) also copies as `foo.desktop.desktop`. Disabling persists the id in `preferences.disabled`; **Undo** removes it while the feedback is shown. The launcher does not provide file search, calculator, or web search results.
+
+### Testing
+
+Run the model, application-source, state, and vendored-ranking tests from the checkout:
+
+```sh
+node --test tests/launcher/*.test.js tests/clipboard/*.test.js
+python3 -m unittest tests/clipboard/test_clipboard_io.py tests/launcher/test_launcher_apps.py
+./tests/launcher/run-launcher-state-tests.sh
+./tests/launcher/run-launcher-leaf-tests.sh
+./tests/launcher/run-icon-theme-test.sh        # requires headless Sway
+./tests/clipboard/run-clipboard-test.sh        # requires headless Sway and wl-clipboard
+./tests/bar/runtime/run-panel-anchor-test.sh   # requires headless Sway and grim
+./scripts/vendor-launcher-verify.sh
+./lint.sh
+```
+
+`./lint.sh` also verifies the vendored omacast files against their pinned checksums, so an accidental edit to them fails the check.
+
+`./tests/launcher/run-routing-test.sh` exercises the public IPC contract in disposable headless Sway when `sway`, `dbus-run-session`, and Quickshell are available; it prints `SKIP` instead of failing when that runtime is absent. It never connects to the live desktop.
 
 ## Display settings panel
 

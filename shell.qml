@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import qs.modules.bar
 import qs.modules.bar.widgets.clock
@@ -11,6 +12,7 @@ import qs.modules.bar.widgets.music
 import qs.modules.bar.widgets.power
 import qs.modules.clipboard
 import qs.modules.display
+import qs.modules.launcher
 import qs.modules.notifications
 import qs.modules.visualizer
 import qs.modules.volume
@@ -35,6 +37,53 @@ ShellRoot {
     notifications: notificationsPanel
   })
 
+  // The focused screen's bar, which knows where a click on one of its widgets
+  // would land. Variants exposes the live per-screen instances.
+  function focusedScreen() {
+    var monitor = Hyprland.focusedMonitor
+    if (monitor) {
+      for (var i = 0; i < Quickshell.screens.length; i++)
+        if (Quickshell.screens[i].name === String(monitor.name)) return Quickshell.screens[i]
+    }
+    return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+  }
+
+  function barForFocusedScreen() {
+    var bars = barVariants.instances || []
+    var screen = shell.focusedScreen()
+    for (var i = 0; i < bars.length; i++)
+      if (bars[i].screen === screen) return bars[i]
+    return bars.length > 0 ? bars[0] : null
+  }
+
+  // The coordinate a bar click on widgetId would hand its panel, in bar content
+  // coordinates, or -1 when the focused screen's bar does not draw that widget.
+  function barAnchorXFor(widgetId) {
+    var bar = shell.barForFocusedScreen()
+    if (!bar || !widgetId) return -1
+    return bar.anchorXFor(String(widgetId))
+  }
+
+  // The bar id a panel is registered under, or "" for a centered overlay with
+  // no bar entry (the wallpaper picker).
+  function panelIdFor(panel) {
+    for (var id in panelFor)
+      if (panelFor[id] === panel) return id
+    return ""
+  }
+
+  function panelAnchorXFor(panel) {
+    var id = shell.panelIdFor(panel)
+    return id === "" ? -1 : shell.barAnchorXFor(id)
+  }
+
+  // Open or close a shell panel exactly where its bar widget would. A panel
+  // without a bar widget keeps its own fallback, and a centered overlay has no
+  // anchorX to receive the coordinate.
+  function togglePanel(panel) {
+    shell.showPanel(panel, shell.panelAnchorXFor(panel))
+  }
+
   function closeOverlays() {
     wifiSharePanel.close()
     speedTestPanel.close()
@@ -42,6 +91,7 @@ ShellRoot {
 
   function closePanels() {
     closeOverlays()
+    launcher.close()
     calendarPanel.close()
     weatherPanel.close()
     worldClockPanel.close()
@@ -59,6 +109,7 @@ ShellRoot {
   function showPanel(target, x) {
     if (target === powerPanel && !PowerService.present) return
     closeOverlays()
+    launcher.close()
     if (target !== calendarPanel) calendarPanel.close()
     if (target !== weatherPanel) weatherPanel.close()
     if (target !== worldClockPanel) worldClockPanel.close()
@@ -88,6 +139,119 @@ ShellRoot {
     return true
   }
 
+  // The launcher catalog's single source of truth. Each command id maps to the
+  // exact dispatch entry runLauncherCommand uses: either a panel/overlay
+  // object, anchored through panelFor when it has a bar widget, or a direct
+  // action. Entries are added only while the backing capability is present, so
+  // the launcher never advertises a command that cannot run. Launcher reads
+  // this map's keys and dispatches back through runLauncherCommand.
+  readonly property var launcherCapabilities: shell.buildLauncherCapabilities()
+
+  property bool omasnapAvailable: false
+  property bool xdgOpenAvailable: false
+  property bool qrencodeAvailable: false
+
+  property Process omasnapProbe: Process {
+    running: true
+    command: ["sh", "-c", "command -v omasnap >/dev/null 2>&1"]
+    onExited: function(code) { shell.omasnapAvailable = code === 0 }
+  }
+  property Process xdgOpenProbe: Process {
+    running: true
+    command: ["sh", "-c", "command -v xdg-open >/dev/null 2>&1"]
+    onExited: function(code) { shell.xdgOpenAvailable = code === 0 }
+  }
+  property Process qrencodeProbe: Process {
+    running: true
+    command: ["sh", "-c", "command -v qrencode >/dev/null 2>&1"]
+    onExited: function(code) { shell.qrencodeAvailable = code === 0 }
+  }
+
+  function buildLauncherCapabilities() {
+    var commands = {
+      "omashell:clipboard": { action: "clipboard" },
+      "omashell:wallpaper": { panel: wallpaperPanel },
+      "omashell:display": { panel: displayPanel },
+      "omashell:notifications": { panel: notificationsPanel },
+      "omashell:network": { panel: networkPanel },
+      "omashell:audio": { panel: audioPanel },
+      "omashell:calendar": { panel: calendarPanel },
+      "omashell:weather": { panel: weatherPanel },
+      "omashell:world-clock": { panel: worldClockPanel },
+      "omashell:dnd": { action: "dnd" }
+    }
+    if (PowerService.present) commands["omashell:power"] = { panel: powerPanel }
+    if (MusicRuntime.hasCurrentPlayback) commands["omashell:music"] = { panel: musicPanel }
+    if (bluetoothPanel.adapter) commands["omashell:bluetooth"] = { panel: bluetoothPanel }
+    if (networkPanel.canShareWifi && shell.qrencodeAvailable)
+      commands["omashell:wifi-share"] = { action: "wifi-share" }
+    if (shell.omasnapAvailable) {
+      commands["omashell:screenshot"] = { action: "screenshot" }
+      commands["omashell:edit-latest-screenshot"] = { action: "edit-latest-screenshot" }
+    }
+    if (shell.xdgOpenAvailable)
+      commands["omashell:open-latest-screenshot"] = { action: "open-latest-screenshot" }
+    return commands
+  }
+
+  function toggleClipboardMenu() {
+    if (!clipboardMenu.opened) shell.closePanels()
+    clipboardMenu.toggle()
+  }
+
+  function toggleWifiShare() {
+    if (wifiSharePanel.opened) wifiSharePanel.close()
+    else wifiSharePanel.open("{}")
+  }
+
+  property bool launcherDispatchSucceeded: false
+
+  function runLauncherCommand(id) {
+    var entry = shell.launcherCapabilities[String(id || "")]
+    if (!entry || typeof entry !== "object") return false
+    if (entry.panel) {
+      if (!shell.panelAvailable(shell.panelIdFor(entry.panel))) return false
+      shell.togglePanel(entry.panel)
+      return true
+    }
+    if (entry.action === "clipboard") {
+      shell.toggleClipboardMenu()
+      return true
+    }
+    if (entry.action === "dnd") {
+      NotificationService.toggleDnd()
+      return true
+    }
+    if (entry.action === "screenshot") {
+      shell.runShellTool('omashell-screenshot', [])
+      return true
+    }
+    if (entry.action === "open-latest-screenshot") {
+      shell.runShellTool('omashell-open-screenshot', [])
+      return true
+    }
+    if (entry.action === "edit-latest-screenshot") {
+      shell.runShellTool('omashell-open-screenshot', ['--edit'])
+      return true
+    }
+    if (entry.action === "wifi-share") {
+      shell.toggleWifiShare()
+      return true
+    }
+    return false
+  }
+
+  // The IPC entry point. The launcher reports that it accepted a catalog id;
+  // for a shell command that is only half the contract, so also require that
+  // the dispatch above actually ran. Applications activate themselves.
+  function runLauncher(id) {
+    var key = String(id === undefined || id === null ? "" : id)
+    var isShellCommand = shell.launcherCapabilities[key] !== undefined
+    shell.launcherDispatchSucceeded = false
+    if (!launcher.run(key)) return false
+    return isShellCommand ? shell.launcherDispatchSucceeded : true
+  }
+
   function switchPanelFrom(id, direction) {
     var configured = Config.bar.left.concat(Config.bar.centerBegin, Config.bar.center, Config.bar.centerEnd, Config.bar.right)
     var ids = []
@@ -99,7 +263,7 @@ ShellRoot {
     var index = ids.indexOf(id)
     if (index < 0) return
     var next = (index + (direction < 0 ? -1 : 1) + ids.length) % ids.length
-    showPanelFor(ids[next], -1)
+    showPanelFor(ids[next], shell.barAnchorXFor(ids[next]))
   }
 
                                                                                
@@ -111,6 +275,8 @@ ShellRoot {
   }
 
   Variants {
+    id: barVariants
+
     model: Quickshell.screens
 
     delegate: Bar {
@@ -153,6 +319,14 @@ ShellRoot {
   ClipboardMenu {
     id: clipboardMenu
     captureEnabled: Config.clipboardEnabled
+    duration: Config.clipboardDuration
+    disabledApplications: Config.clipboardDisabledApplications
+  }
+  Launcher {
+    id: launcher
+    capabilities: shell.launcherCapabilities
+    onOpening: shell.closePanels()
+    onCommandRequested: function(id) { shell.launcherDispatchSucceeded = shell.runLauncherCommand(id) }
   }
   DisplayPanel {
     id: displayPanel
@@ -174,21 +348,28 @@ ShellRoot {
   IpcHandler {
     target: "omashell"
 
-    function toggleCalendar(): void { shell.showPanel(calendarPanel, -1) }
-    function toggleWeather(): void { shell.showPanel(weatherPanel, -1) }
-    function toggleWorldClock(): void { shell.showPanel(worldClockPanel, -1) }
-    function toggleBluetooth(): void { shell.showPanel(bluetoothPanel, -1) }
-    function toggleNetwork(): void { shell.showPanel(networkPanel, -1) }
-    function toggleAudio(): void { shell.showPanel(audioPanel, -1) }
-    function toggleMusic(): void { shell.showPanel(musicPanel, -1) }
-    function togglePower(): void { shell.showPanel(powerPanel, -1) }
-    function toggleClipboard(): void {
-      if (!clipboardMenu.opened) shell.closePanels()
-      clipboardMenu.toggle()
+    function toggleCalendar(): void { shell.togglePanel(calendarPanel) }
+    function toggleWeather(): void { shell.togglePanel(weatherPanel) }
+    function toggleWorldClock(): void { shell.togglePanel(worldClockPanel) }
+    function toggleBluetooth(): void { shell.togglePanel(bluetoothPanel) }
+    function toggleNetwork(): void { shell.togglePanel(networkPanel) }
+    function toggleAudio(): void { shell.togglePanel(audioPanel) }
+    function toggleMusic(): void { shell.togglePanel(musicPanel) }
+    function togglePower(): void { shell.togglePanel(powerPanel) }
+    function toggleClipboard(): void { shell.toggleClipboardMenu() }
+    function toggleWallpaper(): void { shell.togglePanel(wallpaperPanel) }
+    function toggleDisplay(): void { shell.togglePanel(displayPanel) }
+    function toggleNotifications(): void { shell.togglePanel(notificationsPanel) }
+    function toggleLauncher(): void {
+      if (launcher.opened) launcher.close()
+      else launcher.open()
     }
-    function toggleWallpaper(): void { shell.showPanel(wallpaperPanel, -1) }
-    function toggleDisplay(): void { shell.showPanel(displayPanel, -1) }
-    function toggleNotifications(): void { shell.showPanel(notificationsPanel, -1) }
+    function showLauncher(): void {
+      if (!launcher.opened) launcher.open()
+    }
+    function hideLauncher(): void { launcher.close() }
+    function launcherState(): string { return JSON.stringify({ opened: launcher.opened }) }
+    function runLauncher(id: string): bool { return shell.runLauncher(id) }
     function toggleNotificationKeyboard(): void {
       if (NotificationService.keyboardMode) NotificationService.stopKeyboard()
       else NotificationService.startKeyboard()
@@ -203,10 +384,7 @@ ShellRoot {
       return JSON.stringify({ live: NotificationService.live.length, history: NotificationService.history.length, dnd: NotificationService.dnd })
     }
     function toggleBatteryPercentage(): void { PowerService.togglePercentage() }
-    function toggleWifiShare(): void {
-      if (wifiSharePanel.opened) wifiSharePanel.close()
-      else wifiSharePanel.open("{}")
-    }
+    function toggleWifiShare(): void { shell.toggleWifiShare() }
     function closeAll(): void { shell.closePanels() }
   }
 }
