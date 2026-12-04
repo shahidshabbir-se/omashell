@@ -58,19 +58,10 @@ Item {
   readonly property int keycapHeight: Math.max(16, Math.ceil(Constants.fontBodySmall) + Constants.scaledFont(6))
   readonly property int keycapRadius: Math.max(2, Constants.scaledFont(3))
 
-  // Lift quiet menu text and the popup outline off the card in both themes.
-  function mixColor(from, to, amount) {
-    return Qt.rgba(from.r + (to.r - from.r) * amount,
-                   from.g + (to.g - from.g) * amount,
-                   from.b + (to.b - from.b) * amount,
-                   from.a + (to.a - from.a) * amount)
-  }
-
-  readonly property color secondaryText: root.mixColor(Colors.darkForeground, Colors.foreground, 0.5)
-  // The menu is card chrome, not a second, brighter card: it stays close to
-  // the launcher surface and is separated by its outline and soft shadow.
-  readonly property color surfaceColor: root.mixColor(Colors.background, Colors.foreground, 0.02)
-  readonly property color outlineColor: root.mixColor(Colors.background, Colors.foreground, 0.32)
+  readonly property color outlineColor: Qt.rgba(
+    Colors.foreground.r, Colors.foreground.g, Colors.foreground.b, 0.15)
+  readonly property color selectedFill: Qt.rgba(
+    Colors.foreground.r, Colors.foreground.g, Colors.foreground.b, 0.08)
   readonly property color dividerColor: Qt.rgba(
     Colors.foreground.r, Colors.foreground.g, Colors.foreground.b, 0.1)
 
@@ -107,19 +98,11 @@ Item {
   implicitWidth: Constants.scaledFont(320)
   implicitHeight: root.menuPadding * 2 + root.contentHeight + 1 + root.searchHeight
 
-  visible: root.opened || opacity > 0
-  opacity: root.opened ? 1 : 0
+  visible: root.opened
   z: 20
 
   Accessible.role: Accessible.PopupMenu
   Accessible.name: "Actions"
-
-  Behavior on opacity {
-    NumberAnimation {
-      duration: 90
-      easing.type: Easing.OutQuad
-    }
-  }
 
   function sectionKey(action) {
     if (!action) return ""
@@ -189,25 +172,13 @@ Item {
     return keys
   }
 
-  // Soft shadow keeps the menu legible over a highlighted row without a
-  // second window or a compositor-specific effect.
-  Rectangle {
-    x: surface.x
-    y: surface.y + 4
-    width: surface.width
-    height: surface.height
-    radius: surface.radius
-    color: Qt.rgba(0, 0, 0, 0.24)
-    visible: root.opened
-  }
-
   Rectangle {
     id: surface
 
     width: parent.width
     height: parent.height
     radius: root.cornerRadius
-    color: root.surfaceColor
+    color: Colors.background
     border.width: 1
     border.color: root.outlineColor
     clip: true
@@ -267,11 +238,7 @@ Item {
           anchors.bottom: parent.bottom
           height: root.rowHeight
           radius: Math.max(4, root.cornerRadius - 3)
-          color: actionRow.current
-            ? Colors.selection
-            : (actionMouse.containsMouse
-              ? Qt.rgba(Colors.foreground.r, Colors.foreground.g, Colors.foreground.b, 0.055)
-              : "transparent")
+          color: actionRow.current ? root.selectedFill : "transparent"
         }
 
         Text {
@@ -340,7 +307,7 @@ Item {
           anchors.rightMargin: shortcutRow.width > 0 ? Math.max(8, Constants.scaledFont(10)) : 0
           anchors.verticalCenter: rowSurface.verticalCenter
           text: String(actionRow.modelData.label || "")
-          color: actionRow.current ? Colors.brightForeground : Colors.foreground
+          color: Colors.foreground
           font.family: Constants.fontFamily
           font.pixelSize: root.labelSize
           textFormat: Text.PlainText
@@ -368,7 +335,8 @@ Item {
       anchors.margins: root.menuPadding
       visible: root.visibleCount === 0
       text: root.emptyText
-      color: root.secondaryText
+      color: Colors.foreground
+      opacity: 0.45
       font.family: Constants.fontFamily
       font.pixelSize: Constants.fontBodySmall
       textFormat: Text.PlainText
@@ -406,7 +374,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         visible: searchInput.text === ""
         text: root.placeholder
-        color: root.secondaryText
+        color: Colors.foreground
+        opacity: 0.45
         font.family: Constants.fontFamily
         font.pixelSize: root.labelSize
         textFormat: Text.PlainText
@@ -426,7 +395,7 @@ Item {
         clip: true
         selectByMouse: true
         maximumLength: 128
-        color: Colors.brightForeground
+        color: Colors.foreground
         selectionColor: Colors.accent
         selectedTextColor: Colors.background
         font.family: Constants.fontFamily

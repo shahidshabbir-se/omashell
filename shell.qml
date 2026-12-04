@@ -10,7 +10,6 @@ import qs.modules.bar.widgets.network
 import qs.modules.bar.widgets.audio
 import qs.modules.bar.widgets.music
 import qs.modules.bar.widgets.power
-import qs.modules.clipboard
 import qs.modules.display
 import qs.modules.launcher
 import qs.modules.notifications
@@ -100,7 +99,6 @@ ShellRoot {
     audioPanel.close()
     musicPanel.close()
     powerPanel.close()
-    clipboardMenu.close()
     displayPanel.dismiss()
     wallpaperPanel.close()
     notificationsPanel.close()
@@ -118,7 +116,6 @@ ShellRoot {
     if (target !== audioPanel) audioPanel.close()
     if (target !== musicPanel) musicPanel.close()
     if (target !== powerPanel) powerPanel.close()
-    clipboardMenu.close()
     if (target !== displayPanel) displayPanel.dismiss()
     if (target !== wallpaperPanel) wallpaperPanel.close()
     if (target !== notificationsPanel) notificationsPanel.close()
@@ -194,9 +191,8 @@ ShellRoot {
     return commands
   }
 
-  function toggleClipboardMenu() {
-    if (!clipboardMenu.opened) shell.closePanels()
-    clipboardMenu.toggle()
+  function toggleClipboard() {
+    launcher.toggleClipboard()
   }
 
   function toggleWifiShare() {
@@ -215,7 +211,7 @@ ShellRoot {
       return true
     }
     if (entry.action === "clipboard") {
-      shell.toggleClipboardMenu()
+      launcher.openClipboard()
       return true
     }
     if (entry.action === "dnd") {
@@ -316,15 +312,12 @@ ShellRoot {
     id: notificationsPanel
     onSwitchPanelRequested: function(direction) { shell.switchPanelFrom("notifications", direction) }
   }
-  ClipboardMenu {
-    id: clipboardMenu
-    captureEnabled: Config.clipboardEnabled
-    duration: Config.clipboardDuration
-    disabledApplications: Config.clipboardDisabledApplications
-  }
   Launcher {
     id: launcher
     capabilities: shell.launcherCapabilities
+    clipboardEnabled: Config.clipboardEnabled
+    clipboardDuration: Config.clipboardDuration
+    clipboardDisabledApplications: Config.clipboardDisabledApplications
     onOpening: shell.closePanels()
     onCommandRequested: function(id) { shell.launcherDispatchSucceeded = shell.runLauncherCommand(id) }
   }
@@ -356,7 +349,7 @@ ShellRoot {
     function toggleAudio(): void { shell.togglePanel(audioPanel) }
     function toggleMusic(): void { shell.togglePanel(musicPanel) }
     function togglePower(): void { shell.togglePanel(powerPanel) }
-    function toggleClipboard(): void { shell.toggleClipboardMenu() }
+    function toggleClipboard(): void { shell.toggleClipboard() }
     function toggleWallpaper(): void { shell.togglePanel(wallpaperPanel) }
     function toggleDisplay(): void { shell.togglePanel(displayPanel) }
     function toggleNotifications(): void { shell.togglePanel(notificationsPanel) }

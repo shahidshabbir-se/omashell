@@ -25,31 +25,12 @@ Item {
   property real typeOpacity: 0.45
 
   signal activated(bool forceNew)
+  signal pointerMoved(real x, real y)
 
-  // Caption and metadata text. darkForeground alone loses too much contrast on
-  // the card in both dark and light themes, so lift it halfway toward the body
-  // foreground. Title colors stay untouched.
-  function mixColor(from, to, amount) {
-    return Qt.rgba(from.r + (to.r - from.r) * amount,
-                   from.g + (to.g - from.g) * amount,
-                   from.b + (to.b - from.b) * amount,
-                   from.a + (to.a - from.a) * amount)
-  }
+  // Omacast uses an 8% foreground wash and reserves the accent for glyphs.
+  readonly property color selectedFill: Qt.rgba(
+    Colors.foreground.r, Colors.foreground.g, Colors.foreground.b, 0.08)
 
-  readonly property color secondaryText: root.mixColor(Colors.darkForeground, Colors.foreground, 0.5)
-  // Hover stops short of selection: it lifts the quiet tier just enough to
-  // match the title's existing hover brightening without reading as active.
-  readonly property color hoverSecondaryText: root.mixColor(Colors.darkForeground, Colors.foreground, 0.7)
-  readonly property bool highlighted: root.selected || rowMouse.containsMouse
-  readonly property color secondaryStateText: root.selected
-    ? Colors.foreground
-    : (root.highlighted ? root.hoverSecondaryText : root.secondaryText)
-
-  // Glyphs follow the menu foreground at rest and take the theme accent only
-  // while the row is keyboard-selected, matching Omarchy's Menu.qml
-  // (`selectedText` defaults to the accent). Hover deliberately leaves the hue
-  // alone: it only lifts opacity below, so pointing at a row cannot read as
-  // selection. App images are never tinted; only glyph text follows this rule.
   function glyphColorFor(isSelected) {
     return isSelected ? Colors.accent : Colors.foreground
   }
@@ -83,7 +64,6 @@ Item {
   // below the title so the leading name stays the reading anchor.
   readonly property int secondaryFont: Constants.fontBodySmall
   readonly property int selectionRadius: Math.max(4, Constants.scaledFont(7))
-  readonly property int selectionInset: Math.max(1, Math.round(Constants.fontBody * 0.15))
 
   readonly property bool hasIcon: iconImage.status === Image.Ready
   readonly property bool hasGlyph: !root.hasIcon && root.glyph !== ""
@@ -140,16 +120,11 @@ Item {
 
   Rectangle {
     id: selection
+    objectName: "launcherRowSelection"
 
     anchors.fill: parent
-    anchors.leftMargin: root.selectionInset
-    anchors.rightMargin: root.selectionInset
-    anchors.topMargin: root.selectionInset
-    anchors.bottomMargin: root.selectionInset
     radius: root.selectionRadius
-    color: root.selected
-      ? Colors.selection
-      : (rowMouse.containsMouse ? Qt.rgba(Colors.foreground.r, Colors.foreground.g, Colors.foreground.b, 0.055) : "transparent")
+    color: root.selected ? root.selectedFill : "transparent"
   }
 
   Item {
@@ -179,7 +154,6 @@ Item {
       visible: root.hasGlyph
       text: root.glyph
       color: root.glyphColor
-      opacity: root.highlighted ? 1 : 0.85
       font.family: Constants.fontFamily
       font.pixelSize: Constants.scaledFont(17)
       textFormat: Text.PlainText
@@ -211,7 +185,7 @@ Item {
       anchors.verticalCenter: parent.verticalCenter
       width: Math.min(implicitWidth, textArea.titleRoom)
       text: root.title
-      color: root.highlighted ? Colors.brightForeground : Colors.foreground
+      color: Colors.foreground
       font.family: Constants.fontFamily
       font.pixelSize: root.titlePixelSize
       textFormat: Text.PlainText
@@ -228,7 +202,8 @@ Item {
       width: Math.min(subtitleText.implicitWidth, Math.max(0, textArea.width - titleText.width - (titleText.width > 0 ? root.inlineGap : 0)))
       visible: text !== "" && width > 0
       text: root.subtitle
-      color: root.secondaryStateText
+      color: Colors.foreground
+      opacity: 0.5
       font.family: Constants.fontFamily
       font.pixelSize: root.secondaryFont
       textFormat: Text.PlainText
@@ -279,6 +254,7 @@ Item {
     anchors.fill: parent
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
+    onPositionChanged: function(event) { root.pointerMoved(event.x, event.y) }
     onClicked: function(event) {
       root.activated((event.modifiers & Qt.ShiftModifier) !== 0)
     }

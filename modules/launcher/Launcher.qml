@@ -1,6 +1,9 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
+import qs.modules.clipboard
+import "../clipboard/vendor/ClipboardHistory.js" as History
 import "LauncherActions.js" as LauncherActions
 import "LauncherModel.js" as LauncherModel
 import "vendor/Frecency.js" as Frecency
@@ -34,6 +37,7 @@ Scope {
 
   readonly property bool opened: root._opened
   property bool _opened: false
+  readonly property alias view: view
 
   property string query: ""
   property string filter: "all"
@@ -58,6 +62,29 @@ Scope {
 
   signal opening()
   signal commandRequested(string id)
+
+  // ─── Clipboard history view ───────────────────────────────────────────────
+  //
+  // Clipboard History is a view of this one window, as in omacast: the host
+  // calls openClipboard(), rows come from the vendored omacast model, and the
+  // detail pane beside the list is the clipboard module's own surface. The
+  // watcher, storage and Wayland transport live in ClipboardService.
+  property bool clipboardEnabled: false
+  property string clipboardDuration: "P1W"
+  property var clipboardDisabledApplications: []
+  property string viewKind: "root"
+  readonly property bool clipboardView: root.viewKind === "clipboard"
+  readonly property var clipboardFilters: History.FILTERS
+  property int clipboardFilterIndex: 0
+  property double clipboardNow: Date.now()
+  property var confirmation: null
+  property bool pendingClose: false
+
+  readonly property var clipboardActionGlyphs: ({
+    paste: "\uf0ea", copy: "\uf0c5", "open-link": "\uf08e",
+    pin: "\uf08d", unpin: "\uf08d",
+    "delete-entry": "\uf2ed", "delete-all-entries": "\uf1f8"
+  })
 
   readonly property var ranker: ({
     rank: function(candidates, text, options) {
@@ -95,6 +122,22 @@ Scope {
     breadcrumb: root.breadcrumb
     actionSupport: true
     errorMessage: root.lastError
+    detail: root.clipboardView ? root.clipboardDetail : null
+    detailView: Component { ClipboardDetail {} }
+    filters: root.clipboardView ? root.clipboardFilters : []
+    filterIndex: root.clipboardFilterIndex
+    backArrow: root.clipboardView
+    placeholderText: root.clipboardView ? "Type to filter entries\u2026" : "Search apps and commands\u2026"
+    emptyTitle: root.clipboardEmptyTitle
+    emptyHint: root.clipboardEmptyHint
+    footerIdentity: root.clipboardView
+      ? (root.feedbackVisible ? root.feedbackMessage
+        : clipboard.error !== "" ? clipboard.error : "Clipboard History")
+      : "omashell"
+    feedbackInFooter: root.clipboardView
+    primaryActionLabel: root.clipboardView ? root.clipboardPrimaryLabel : ""
+    shortPrimaryActionLabel: root.clipboardView ? "Paste" : ""
+    confirmation: root.confirmation
     aliasOpen: root.aliasOpen
     aliasTitle: root.aliasTargetTitle
     aliasInitialValue: root.aliasInitialValue
@@ -118,6 +161,45 @@ Scope {
     onFeedbackDismissed: root.dismissFeedback()
     onDismissed: root.close()
     onBackRequested: root.back()
+    onFilterSelected: function(id) {
+      for (var i = 0; i < root.clipboardFilters.length; i++) {
+        if (String(root.clipboardFilters[i].id) !== String(id)) continue
+        root.clipboardFilterIndex = i
+        return
+      }
+    }
+    onConfirmationAccepted: {
+      if (root.confirmation === null) return
+      root.confirmation = null
+      if (clipboard.clearUnpinned()) root.showFeedback("History cleared")
+    }
+    onConfirmationDismissed: root.confirmation = null
+  }
+
+  ClipboardService {
+    id: clipboard
+
+    enabled: root.clipboardEnabled
+    duration: root.clipboardDuration
+    disabledApplications: root.clipboardDisabledApplications
+    // A copy closes the window once the selection is actually ours, so nothing
+    // can read the old clipboard between the request and the write.
+    onCopied: {
+      if (!root.pendingClose) return
+      root.pendingClose = false
+      root.close()
+    }
+  }
+
+  // Hosts and runtime tests read the store through here (ready state, entry
+  // count, recording switch) instead of reaching behind this object.
+  property alias clipboardService: clipboard
+
+  property Timer clipboardClock: Timer {
+    interval: 60000
+    repeat: true
+    running: root.opened && root.clipboardView
+    onTriggered: root.clipboardNow = Date.now()
   }
 
   function hasOwn(object, key) {
@@ -344,7 +426,11 @@ Scope {
       : root.commandGlyph
   }
 
-  readonly property var rows: {
+  // The surface renders one list either way: the ranked root search, or the
+  // clipboard history while that view is active.
+  readonly property var rows: root.clipboardView ? root.clipboardRows : root.searchRows
+
+  readonly property var searchRows: {
     var list = root.searchResult && root.searchResult.rows ? root.searchResult.rows : []
     var out = []
     for (var i = 0; i < list.length; i++) {
@@ -377,6 +463,112 @@ Scope {
       out.push(presentation)
     }
     return out
+  }
+
+  // Clipboard rows come from the vendored omacast model, so grouping, dedupe,
+  // pin order, retention and the action titles are upstream's. Each one is
+  // mapped into the same presentation shape the root search uses, and carries
+  // its model entry for the detail pane and dispatch.
+  readonly property var clipboardRows: {
+    if (!root.clipboardView) return []
+    var entries = clipboard.entries || []
+    var byId = {}
+    for (var e = 0; e < entries.length; e++) byId[String(entries[e].id)] = entries[e]
+    var filter = String((root.clipboardFilters[root.clipboardFilterIndex] || {}).id || "all")
+    var groups = History.sections(entries, root.query, filter, root.clipboardNow)
+    var out = []
+    for (var g = 0; g < groups.length; g++) {
+      var group = groups[g]
+      for (var r = 0; r < group.rows.length; r++) {
+        var candidate = group.rows[r].candidate
+        var entry = byId[String(candidate.id).slice("clipboard:".length)]
+        if (!entry) continue
+        var actions = History.actionsFor(entry, root.focusedAppName)
+        var offered = []
+        for (var a = 0; a < actions.length; a++) {
+          if (actions[a].id === "open-link" && root.clipboardOpenTarget(entry) === "") continue
+          // The launcher's action menu renders `label`; the history model calls
+          // it `title`.
+          offered.push({
+            id: actions[a].id,
+            label: actions[a].title,
+            shortcut: actions[a].shortcut,
+            section: actions[a].section,
+            glyph: String(root.clipboardActionGlyphs[actions[a].id] || "")
+          })
+        }
+        out.push({
+          id: String(candidate.id),
+          title: String(candidate.title || ""),
+          subtitle: "",
+          section: String(group.title || ""),
+          icon: "",
+          glyph: String(candidate.glyph || ""),
+          type: String(candidate.typeLabel || ""),
+          pinned: candidate.pinned === true,
+          actions: offered,
+          entry: entry,
+          clipboard: true
+        })
+      }
+    }
+    return out
+  }
+
+  readonly property var clipboardEntry: {
+    if (!root.clipboardView) return null
+    var row = root.rows[view.selected]
+    return row && row.entry ? row.entry : null
+  }
+
+  readonly property var clipboardDetail: root.clipboardEntry
+    ? History.detail(root.clipboardEntry) : null
+
+  readonly property string clipboardPrimaryLabel: {
+    if (!root.clipboardView) return ""
+    var row = root.rows[view.selected]
+    var actions = row && Array.isArray(row.actions) ? row.actions : []
+    return actions.length > 0 ? String(actions[0].label || "") : ""
+  }
+
+  readonly property string clipboardFilterId: {
+    var filter = root.clipboardFilters[root.clipboardFilterIndex]
+    return String((filter && filter.id) || "all")
+  }
+
+  readonly property string clipboardEmptyTitle: {
+    if (!root.clipboardView) return ""
+    if (clipboard.error !== "") return clipboard.error
+    if (!clipboard.ready) return "Loading\u2026"
+    if (root.query !== "" || root.clipboardFilterId !== "all") return "No results"
+    return "No Clipboard Entries"
+  }
+
+  readonly property string clipboardEmptyHint: {
+    if (!root.clipboardView || clipboard.error !== "" || !clipboard.ready) return ""
+    if (root.query !== "" || root.clipboardFilterId !== "all") return ""
+    if (clipboard.entries.length > 0) return ""
+    return root.clipboardEnabled
+      ? "Copy something and it shows up here."
+      : "Recording is off: clipboard.enabled is false in shell.json."
+  }
+
+  // omacast titles the paste action after the app that currently has focus,
+  // which is still the window behind this layer surface.
+  readonly property string focusedAppName: {
+    const target = ToplevelManager.activeToplevel
+    const appId = target ? String(target.appId || "") : ""
+    if (appId === "") return ""
+    const entry = DesktopEntries.heuristicLookup(appId)
+    return entry && entry.name ? String(entry.name) : appId
+  }
+
+  function clipboardOpenTarget(entry) {
+    if (!entry || entry.type !== "text") return ""
+    var paths = History.filePaths(entry.text)
+    if (paths.length > 0) return paths[0]
+    var text = String(entry.text || "").trim()
+    return /^(https?:\/\/|mailto:)\S+$/i.test(text) ? text : ""
   }
 
   // Search rows carry their real command breadcrumb inline. The view only uses
@@ -414,6 +606,23 @@ Scope {
   }
 
   function open() {
+    root.viewKind = "root"
+    root.show()
+  }
+
+  // The clipboard keybind opens this same window with the history in place of
+  // the root search, the way omacast hosts Clipboard History in its launcher.
+  function openClipboard() {
+    root.viewKind = "clipboard"
+    root.clipboardFilterIndex = 0
+    root.clipboardNow = Date.now()
+    root.confirmation = null
+    // omacast prunes whenever the view becomes visible.
+    if (root.clipboardService.ready) root.clipboardService.prune()
+    root.show()
+  }
+
+  function show() {
     if (root._opened) return
     root.lastError = ""
     // Notify the host before becoming visible. The shell uses this to close
@@ -434,12 +643,20 @@ Scope {
     root.query = ""
     root.lastError = ""
     root.aliasOpen = false
+    root.confirmation = null
+    root.pendingClose = false
     root.resetInput()
   }
 
   function toggle() {
+    // The launcher's own key toggles visibility, whatever view is showing.
     if (root._opened) root.close()
     else root.open()
+  }
+
+  function toggleClipboard() {
+    if (root._opened && root.clipboardView) root.close()
+    else root.openClipboard()
   }
 
   function back() {
@@ -447,8 +664,19 @@ Scope {
       root.cancelAlias()
       return
     }
+    if (root.confirmation !== null) {
+      root.confirmation = null
+      return
+    }
     if (root.query !== "") {
       root.query = ""
+      root.resetInput()
+      return
+    }
+    // Escape pops the clipboard view back to the search first, as omacast does;
+    // one more Escape closes the window.
+    if (root.clipboardView) {
+      root.viewKind = "root"
       root.resetInput()
       return
     }
@@ -474,6 +702,8 @@ Scope {
 
   function runIndex(index, forceNew) {
     if (index < 0 || index >= root.rows.length) return false
+    if (root.clipboardView)
+      return root.runClipboardAction(root.rows[index], forceNew === true ? "copy" : "paste")
     return root.run(root.rows[index].id, forceNew === true)
   }
 
@@ -689,6 +919,8 @@ Scope {
     if (!action) return false
     var id = String(action.id)
 
+    if (row.clipboard === true) return root.runClipboardAction(row, id)
+
     if (id === "open") return root.run(row.id, false)
     if (id === "open-new") return root.run(row.id, true)
     if (id === "copy-id") {
@@ -785,5 +1017,62 @@ Scope {
     root.commandRequested(key)
     root.learn(key, term)
     return true
+  }
+
+  // ─── Clipboard dispatch ───────────────────────────────────────────────────
+
+  // Every clipboard row offers its own actions, so dispatch is keyed off the
+  // row the menu or shortcut fired for. Copy writes the entry to the selection;
+  // paste additionally returns focus and sends the target's paste key.
+  function runClipboardAction(row, actionId) {
+    var entry = row && row.entry ? row.entry : null
+    if (!entry) return false
+    var id = String(actionId || "")
+
+    if (id === "paste" || id === "copy") {
+      if (id === "paste") {
+        // The paste script waits 0.15 s for this window to unmap before it
+        // sends the key, so write and dismiss together.
+        if (!clipboard.write(entry, true)) return false
+        root.close()
+        return true
+      }
+      root.pendingClose = true
+      if (!clipboard.write(entry, false)) {
+        root.pendingClose = false
+        return false
+      }
+      return true
+    }
+    if (id === "open-link") {
+      var target = root.clipboardOpenTarget(entry)
+      if (target === "") return false
+      root.close()
+      Quickshell.execDetached(["xdg-open", target])
+      return true
+    }
+    if (id === "pin" || id === "unpin") {
+      if (!clipboard.setPinned(entry.id, id === "pin")) return false
+      root.showFeedback(id === "pin" ? "Pinned" : "Unpinned")
+      // Pinning moves the entry into the Pinned section; follow it instead of
+      // leaving the selection on whatever slid into its index.
+      Qt.callLater(function() { if (view) view.selectRow(row.id) })
+      return true
+    }
+    if (id === "delete-entry") {
+      if (!clipboard.remove(entry.id)) return false
+      root.showFeedback("Entry deleted")
+      return true
+    }
+    if (id === "delete-all-entries") {
+      root.confirmation = {
+        title: "Delete All Entries",
+        message: "This removes every unpinned entry from Clipboard History. Pinned entries are kept.",
+        confirmLabel: "Delete All",
+        destructive: true
+      }
+      return true
+    }
+    return false
   }
 }

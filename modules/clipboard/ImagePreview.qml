@@ -35,9 +35,11 @@ Item {
       visible: index === root.front && root.wanted !== ""
       fillMode: root.fillMode
       asynchronous: true
-      cache: true
-      sourceSize.width: Math.max(1, Math.round(width * Screen.devicePixelRatio))
-      sourceSize.height: Math.max(1, Math.round(height * Screen.devicePixelRatio))
+      // No frame cache: a 4K screenshot would otherwise stay resident for the
+      // life of the shell. Decoding at twice the pane keeps it crisp.
+      cache: false
+      sourceSize.width: Math.max(1, Math.round(width * 2))
+      sourceSize.height: Math.max(1, Math.round(height * 2))
       Component.onCompleted: if (index === 0) source = root.wanted
       // Image.source is a QUrl, so it never compares strictly equal to the
       // string that was requested; compare the string form. Swap only once the

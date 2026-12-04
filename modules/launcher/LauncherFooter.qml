@@ -31,17 +31,6 @@ Item {
 
   signal actionRequested()
 
-  // Quiet footer text uses the same lifted caption tone as the rest of the
-  // launcher so it stays legible on both themes.
-  function mixColor(from, to, amount) {
-    return Qt.rgba(from.r + (to.r - from.r) * amount,
-                   from.g + (to.g - from.g) * amount,
-                   from.b + (to.b - from.b) * amount,
-                   from.a + (to.a - from.a) * amount)
-  }
-
-  readonly property color secondaryText: root.mixColor(Colors.darkForeground, Colors.foreground, 0.5)
-
   readonly property bool compact: root.width > 0 && root.width < Constants.scaledFont(380)
   readonly property bool minimal: root.width > 0 && root.width < Constants.scaledFont(220)
   readonly property bool tiny: root.width > 0 && root.width < Constants.scaledFont(170)
@@ -98,7 +87,7 @@ Item {
 
   Rectangle {
     anchors.fill: parent
-    color: Qt.rgba(Colors.foreground.r, Colors.foreground.g, Colors.foreground.b, 0.045)
+    color: Qt.rgba(Colors.foreground.r, Colors.foreground.g, Colors.foreground.b, 0.04)
   }
 
   Rectangle {
@@ -106,7 +95,7 @@ Item {
     anchors.right: parent.right
     anchors.top: parent.top
     height: 1
-    color: Qt.rgba(Colors.foreground.r, Colors.foreground.g, Colors.foreground.b, 0.10)
+    color: Qt.rgba(Colors.foreground.r, Colors.foreground.g, Colors.foreground.b, 0.12)
   }
 
   Row {
@@ -154,7 +143,8 @@ Item {
         : implicitWidth
       visible: !root.minimal && width > 0
       text: root.identityText
-      color: root.secondaryText
+      color: Colors.foreground
+      opacity: 0.6
       font.family: Constants.fontFamily
       font.pixelSize: Constants.fontBodySmall
       textFormat: Text.PlainText
@@ -253,7 +243,8 @@ Item {
 
           anchors.verticalCenter: parent.verticalCenter
           text: "Actions"
-          color: actionsMouse.containsMouse ? Colors.brightForeground : Colors.foreground
+          color: Colors.foreground
+          opacity: 0.7
           font.family: Constants.fontFamily
           font.pixelSize: Constants.fontBodySmall
           textFormat: Text.PlainText

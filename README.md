@@ -23,7 +23,7 @@ Get a configurable bar and focused panels for Wi-Fi, audio, notifications, weath
 - **Shape the layout.** Arrange widgets across five bar sections and choose the bar position that works for your screen.
 - **Keep your flow.** Use keyboard navigation in supported panels, stay-awake controls, an audio visualizer, and screenshot capture tools.
 - **Find anything.** Press one key for a centered launcher that searches your applications and Omashell’s own commands, learns what you use, and gives each result its own actions (open, new window, favourites, aliases, disable with undo).
-- **Reuse what you copied.** Clipboard History keeps text, links, colours, files, and images, grouped into Pinned, Today, Yesterday, and Earlier, with a preview pane and per-entry actions.
+- **Reuse what you copied.** Clipboard History is a view of the launcher: text, links, colours, files, and images grouped into Pinned, Today, Yesterday, and Earlier, with a preview pane and per-entry actions in the same window.
 
 Some features depend on system services and optional helper tools. Omashell does not install or enable those system services for you.
 
@@ -76,7 +76,7 @@ Arrange widgets in `left`, `centerBegin`, `center`, `centerEnd`, and `right`; ch
 
 The music widget appears when an MPRIS player has active or paused playback. Existing user configurations retain their layout; add `"music"` to a bar section to enable it there.
 
-The clipboard history picker opens from a keybind, not the bar. It follows [omacast’s Clipboard History](https://github.com/typecraft-dev/oma-cast#clipboard-history). See [clipboard setup and shortcuts](docs/installation.md#clipboard-history).
+The clipboard history is a view of the launcher, not a separate window: `omashell ipc call omashell toggleClipboard` opens the launcher with your history in place of the app search, and **Escape** returns to the search before closing. It follows [omacast’s Clipboard History](https://github.com/typecraft-dev/oma-cast#clipboard-history). Recording is opt-in, and saved history survives restarts in a local, unencrypted store. See [clipboard setup, shortcuts, and retention](docs/installation.md#clipboard-history).
 
 The launcher is also opened from a keybind, not the bar. For example, add `bind = SUPER, SPACE, exec, omashell ipc call omashell toggleLauncher` to your Hyprland configuration. See [launcher setup](docs/installation.md#launcher) for the other IPC commands and supported command IDs.
 
@@ -97,7 +97,7 @@ Other tools and services are only needed for the features you use:
 | Weather and place search | `curl` and an internet connection |
 | Stay awake | `systemd-inhibit` and a working systemd inhibitor service |
 | Screenshots | `omasnap`; `xdg-open` to open saved images |
-| Clipboard history | `wl-copy` and `wl-paste` (wl-clipboard); `wtype` for automatic paste |
+| Clipboard history | `wl-copy` and `wl-paste` (wl-clipboard); `setpriv` from util-linux and `jq` for the capture watcher; `wtype` for automatic paste |
 | Image previews | Qt 6 image format plugins for WebP (`qt6-imageformats` on Arch); PNG and JPEG work without them |
 | [Display settings](docs/installation.md#display-settings-panel) | `brightnessctl` for laptop brightness; Hyprland Lua configuration and `systemd-run` with a user manager for mode previews |
 

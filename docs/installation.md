@@ -15,8 +15,8 @@ This copies the shell to `${XDG_DATA_HOME:-~/.local/share}/omashell` and creates
 
 The installer checks dependencies in these groups:
 
-- **Required.** `bash`, `python3`, `realpath`, `readlink`, `stat`, Quickshell (`qs` or `quickshell`), `hyprctl`, `jq`, `wl-copy`, `wl-paste`, and `wtype` (the clipboard picker pastes with it). Anything missing here aborts the install.
-- **Optional, by feature.** The shell starts without these and leaves the affected control unavailable: `nmcli` (network panel), `iw` (signal strength and link rate), `ip` and `qrencode` (QR share), `awk` (network and system scripts), `curl` (weather, speed tests, album art), `cava` (visualizer), `pactl`/`wpctl` (audio), `brightnessctl`, `awww` (wallpapers), `upower` (battery), `powerprofilesctl` (profiles), `bluetoothctl`, `timedatectl` (world clock), `systemd-inhibit` (stay awake), `systemd-run` (Display previews), `systemctl` (user service), and `xdg-open` (links and screenshots).
+- **Required.** `bash`, `python3`, `realpath`, `readlink`, `stat`, `md5sum`, `setpriv`, Quickshell (`qs` or `quickshell`), `hyprctl`, `jq`, `wl-copy`, `wl-paste`, and `wtype` (the clipboard view pastes with it). Anything missing here aborts the install.
+- **Optional, by feature.** The shell starts without these and leaves the affected control unavailable: `nmcli` (network panel), `iw` (signal strength and link rate), `ip` and `qrencode` (QR share), `awk` (network and system scripts), `curl` (weather, speed tests, album art), `cava` (visualizer), `pactl`/`wpctl` (audio), `brightnessctl`, `awww` (wallpapers), `upower` (battery), `powerprofilesctl` (profiles), `bluetoothctl`, `timedatectl` (world clock), `systemd-inhibit` (stay awake), `systemd-run` (Display previews), `systemctl` (user service), `pkill` (clipboard watcher cleanup), and `xdg-open` (links and screenshots).
 - **Qt image format plugins.** PNG and JPEG previews come from Qt Base. WebP clipboard entries and WebP wallpapers need the separate plugin package (`qt6-imageformats` on Arch, `qt6-qtimageformats` on Fedora, `qt6-image-formats-plugins` on Debian family); without it those previews stay blank while the entries themselves still work.
 
 ### Wallpapers
@@ -122,7 +122,7 @@ The opener selects the newest image from `OMASNAP_SCREENSHOT_DIR` or `~/Pictures
 
 ## Clipboard history
 
-The clipboard picker is opened with a keybind, not a bar widget. To opt in to recording, add `"clipboard": { "enabled": true }` at the top level of `${XDG_CONFIG_HOME:-~/.config}/omashell/shell.json` (Home Manager: `programs.omashell.settings.clipboard.enabled = true;`). If you have no existing config, this is enough:
+Clipboard History is a view of the launcher, opened with a keybind rather than a bar widget. To opt in to recording, add `"clipboard": { "enabled": true }` at the top level of `${XDG_CONFIG_HOME:-~/.config}/omashell/shell.json` (Home Manager: `programs.omashell.settings.clipboard.enabled = true;`). If you have no existing config, this is enough:
 
 ```json
 { "clipboard": { "enabled": true } }
@@ -138,17 +138,20 @@ bind = SUPER CTRL, V, exec, omashell ipc call omashell toggleClipboard
 hl.bind("SUPER + CTRL + V", hl.dsp.exec_cmd("omashell ipc call omashell toggleClipboard"))
 ```
 
-The picker follows [omacast’s Clipboard History](https://github.com/typecraft-dev/oma-cast#clipboard-history): **Pinned**, **Today**, **Yesterday**, and **Earlier** on the left, with a preview and information on the right. **Ctrl+P** opens the type filter. **Ctrl+K** or a right-click opens the selected entry’s actions.
+The clipboard keybind opens the **launcher** with Clipboard History in place of the search, the way [omacast](https://github.com/typecraft-dev/oma-cast#clipboard-history) hosts it: one window, entries on the left, a preview and information on the right, grouped into **Pinned**, **Today**, **Yesterday**, and **Earlier**. There is no separate picker window.
 
-- **↑/↓** selects an entry. **Enter** or a click restores it and attempts to paste into the app you came from; **Ctrl+Enter** (or **Shift+Enter**) only copies. Automatic paste needs `wtype` and uses **Ctrl+Shift+V** in terminals, **Shift+Insert** elsewhere. If focus changes or automatic paste is unavailable, paste manually.
-- **Ctrl+Shift+P** pins or unpins an entry. **Ctrl+D** deletes it, and **Ctrl+Shift+D** asks before clearing all unpinned entries. **Ctrl+O** opens a link, email, or file entry with `xdg-open`. **Escape** dismisses a menu first, then clears the query/filter, then closes the picker.
-- One `wl-paste` watcher collects text, images, and URI-list file selections. It skips offers marked sensitive and uses the focused app as a best-effort exclusion for common password managers. Add app IDs to `clipboard.disabledApplications` for more exclusions. Apps that omit sensitive hints can still expose secrets; disable recording when needed. Image entries are captured through `wl-clipboard` and pasted with `wtype`; WebP previews additionally need the Qt image format plugins described above.
+- **↑/↓** moves the active entry without wrapping. Moving the pointer over an entry also selects it, but wheel and touchpad scrolling move only the list. The active entry and its preview stay unchanged even if the row scrolls out of view; a navigation key brings the selection back into view. **Enter** or a click puts the selected entry back on the clipboard and pastes it into the app you came from; **Ctrl+Enter** only copies. Automatic paste needs `wtype` and uses **Ctrl+Shift+V** in terminals, **Shift+Insert** elsewhere. If focus changes or automatic paste is unavailable, paste manually.
+- **Ctrl+Shift+P** pins or unpins an entry. **Ctrl+D** deletes it, and **Ctrl+Shift+D** asks before clearing all unpinned entries. **Ctrl+O** opens a link, email, or file entry with `xdg-open`. **Ctrl+K** or a right-click opens the selected entry's actions. **Ctrl+Shift+Enter** runs the entry's third action, **Ctrl+1**–**Ctrl+9** pick a row directly, **Ctrl+↑/↓** jump between sections, and **PageUp**/**PageDown** move eight rows.
+- **Ctrl+P** opens the type filter (All Types, Text, Images, Files, Links, Colors): type to narrow the list and press **Enter** to apply it. **Escape** dismisses a menu first, then clears the query, pops back to the app search, and closes the window.
+- One `wl-paste --watch` watcher collects text, images, and URI-list file selections. It skips offers marked sensitive and skips the focused app when it is a password manager. Add app IDs to `clipboard.disabledApplications` for more exclusions; common password managers are excluded by default. Apps that omit sensitive hints can still expose secrets, so disable recording when needed. Image entries need `wl-clipboard` to capture and `wtype` to paste; WebP previews additionally need the Qt image format plugins described above.
 
-Turning recording off (`clipboard.enabled`) stops new captures but keeps the existing history readable, and unpinning or deleting still works. History is local and unencrypted, stored in the private `${XDG_STATE_HOME:-~/.local/state}/omashell/clipboard-history/` directory (`history.json` plus content-addressed payload files). Unpinned entries default to seven days, with a 1,000-entry / 32 MiB limit. Set `clipboard.historyDuration` to `P1D`, `P1W`, `P1M`, `P3M`, `P6M`, `P1Y`, or `unlimited`. Pinned entries are exempt. The previous SQLite history in `omashell/clipboard/` is left untouched and is not imported automatically. Neither Omarchy nor an omacast installation is required.
+Clipboard history survives Omashell restarts and reboots. It is stored **unencrypted** in `${XDG_STATE_HOME:-~/.local/state}/omashell/clipboard/`: `clipboard.json` holds the entries, and images and text of 30 KiB or more are stored in separate files. File permissions restrict other ordinary users, but your account, root, and anyone who can read an unencrypted disk or backup can access the contents. Turning recording off stops new captures; it does not clear existing history.
+
+Copies are deduplicated by content hash. Unpinned entries expire after seven days by default, with a 1,000-entry limit. Set `clipboard.historyDuration` to `P1D`, `P1W`, `P1M`, `P3M`, `P6M`, `P1Y`, or `unlimited`. Pinned entries are exempt from expiry and the cap. Earlier history formats are not migrated. Neither Omarchy nor an omacast installation is required.
 
 ## Launcher
 
-The launcher is a centered overlay with no bar widget. Open it from a Hyprland exec binding:
+The launcher is a horizontally centered overlay with no bar widget. Open it from a Hyprland exec binding:
 
 ```ini
 bind = SUPER, SPACE, exec, omashell ipc call omashell toggleLauncher
@@ -168,7 +171,7 @@ Named icons use the icon theme selected by Quickshell. If you have not set `QS_I
 
 ### Keys and behavior
 
-- Type to search by title, description, keyword, or configured alias. **Up/Down** move the selection and **Enter** opens it.
+- Type to search by title, description, keyword, or configured alias. **Up/Down** move the selection, **PageUp/PageDown** move up to eight rows, and **Enter** opens the active row. As in Clipboard History, scrolling the list does not change the active row, and keyboard navigation does not wrap at either end.
 - **Ctrl+K** opens the actions menu for the selected row. **Escape** closes only that menu and keeps the search text; the row menu also opens on right-click and from **Actions** in the footer. The menu's own search strip filters action labels and never edits the launcher query.
 - The menu is contextual and only lists actions the row supports: **Open Application** or **Run**, **Open New Window** for applications, **Copy Desktop ID** for applications, **Add to Favorites** / **Remove from Favorites** plus **Move Up/Down in Favorites**, **Set Alias** / **Change Alias** and **Remove Alias**, **Reset Ranking** for a learned row, and **Disable Application** or **Disable Command**.
 - Shortcuts are handled only when the selected row offers that action: **Shift+Enter** for a new application window, **Ctrl+Shift+C** to copy a desktop id, **Ctrl+Shift+F** to add or remove a favorite, **Ctrl+Alt+Up/Down** to reorder favorites, and **Alt+Shift+D** to disable.
@@ -205,11 +208,12 @@ Run the model, application-source, state, and vendored-ranking tests from the ch
 
 ```sh
 node --test tests/launcher/*.test.js tests/clipboard/*.test.js
-python3 -m unittest tests/clipboard/test_clipboard_io.py tests/launcher/test_launcher_apps.py
+python3 -m unittest tests/launcher/test_launcher_apps.py
 ./tests/launcher/run-launcher-state-tests.sh
 ./tests/launcher/run-launcher-leaf-tests.sh
 ./tests/launcher/run-icon-theme-test.sh        # requires headless Sway
-./tests/clipboard/run-clipboard-test.sh        # requires headless Sway and wl-clipboard
+./tests/clipboard/run-clipboard-test.sh        # requires headless Sway, wl-clipboard, wtype and Quickshell
+./tests/clipboard/run-capture-script-test.sh   # needs only bash, jq and python3
 ./tests/clipboard/run-preview-render-test.sh   # requires the Qt qml runtime; prints SKIP without it
 ./tests/bar/runtime/run-panel-anchor-test.sh   # requires headless Sway and grim
 ./scripts/vendor-launcher-verify.sh

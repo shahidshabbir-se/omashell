@@ -28,6 +28,8 @@
   wtype,
   qrencode,
   iproute2,
+  util-linux,
+  procps,
   xdg-utils,
   omasnap,
 }:
@@ -59,6 +61,8 @@ let
     wtype
     qrencode
     iproute2
+    util-linux
+    procps
     xdg-utils
   ];
 in

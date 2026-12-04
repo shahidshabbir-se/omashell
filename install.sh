@@ -107,11 +107,11 @@ qt_webp_plugin() {
 
 check_dependencies() {
   local missing=0 command_name feature
-  for command_name in bash python3 realpath readlink stat; do
+  for command_name in bash python3 realpath readlink stat md5sum; do
     if command -v "$command_name" >/dev/null 2>&1; then printf '  required: %s ✓\n' "$command_name"; else printf '  required: %s MISSING\n' "$command_name"; missing=1; fi
   done
   if has_shell; then printf '  required: Quickshell ✓\n'; else printf '  required: qs/quickshell MISSING\n'; missing=1; fi
-  for command_name in hyprctl jq wl-copy wl-paste wtype; do
+  for command_name in hyprctl jq wl-copy wl-paste wtype setpriv; do
     if command -v "$command_name" >/dev/null 2>&1; then printf '  required: %s ✓\n' "$command_name"; else printf '  required: %s MISSING\n' "$command_name"; missing=1; fi
   done
 
@@ -141,6 +141,7 @@ timedatectl|world clock home zone
 systemd-inhibit|stay awake
 systemd-run|display preview watchdog
 systemctl|user service setup
+pkill|clipboard watcher cleanup
 xdg-open|open links and screenshots
 SPECS
 

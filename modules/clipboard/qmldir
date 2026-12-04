@@ -1,4 +1,4 @@
 module qs.modules.clipboard
-ClipboardMenu 1.0 ClipboardMenu.qml
-ClipboardStore 1.0 ClipboardStore.qml
+ClipboardDetail 1.0 ClipboardDetail.qml
+ClipboardService 1.0 ClipboardService.qml
 ImagePreview 1.0 ImagePreview.qml

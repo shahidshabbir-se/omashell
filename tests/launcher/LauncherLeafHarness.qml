@@ -193,14 +193,13 @@ ShellRoot {
       "breadcrumb font " + subtitle.font.pixelSize + " is not smaller than title font " + title.font.pixelSize)
     harness.check(type.font.pixelSize === subtitle.font.pixelSize,
       "type font " + type.font.pixelSize + " does not match breadcrumb font " + subtitle.font.pixelSize)
-    harness.check(subtitle.color !== title.color, "breadcrumb color matches title color")
+    harness.check(harness.sameColor(subtitle.color, title.color) && subtitle.opacity === 0.5,
+      "breadcrumb does not use the theme foreground at 50% opacity")
     harness.check(title.width <= Math.ceil(title.implicitWidth), "title is wider than its content")
     harness.check(type.anchors.right === row.right, "type is not right-aligned")
     harness.check(row.implicitHeight >= 30, "row collapsed to " + row.implicitHeight)
 
-    // Inactive, hover, and selected states form one ladder: the quiet tier in
-    // every state, opacity lifting with the row, and the glyph hue reserved for
-    // selection, everything below the selected emphasis.
+    // Omacast changes the row fill and glyph hue, not the title or caption.
     var selectedTitle = harness.textNamed(harness.selectedRow, harness.entryData.title)
     var selectedSubtitle = harness.textNamed(harness.selectedRow, harness.entryData.subtitle)
     var selectedType = harness.textNamed(harness.selectedRow, harness.entryData.type)
@@ -212,17 +211,15 @@ ShellRoot {
       "type caption does not use the theme foreground")
     harness.check(Math.abs(type.opacity - 0.45) < 0.001,
       "type caption is not at omacast’s 0.45 opacity")
-    harness.check(harness.colorSum(subtitle.color) < harness.colorSum(selectedSubtitle.color),
-      "breadcrumb does not lift when selected")
-    harness.check(harness.colorSum(selectedSubtitle.color) < harness.colorSum(selectedTitle.color),
-      "selected breadcrumb is as loud as the title")
-    harness.check(harness.colorSum(title.color) < harness.colorSum(selectedTitle.color),
-      "inactive title is not quieter than the selected title")
+    harness.check(harness.sameColor(title.color, Colors.foreground) && harness.sameColor(title.color, selectedTitle.color),
+      "row title should keep the theme foreground when selected")
+    harness.check(harness.sameColor(subtitle.color, selectedSubtitle.color) && selectedSubtitle.opacity === 0.5,
+      "breadcrumb color or opacity changes when selected")
 
     var glyph = harness.textNamed(row, harness.entryData.glyph)
     var selectedGlyph = harness.textNamed(harness.selectedRow, harness.entryData.glyph)
     harness.check(glyph !== null && selectedGlyph !== null, "row glyph missing")
-    harness.check(glyph.opacity < selectedGlyph.opacity, "glyph does not lift when selected")
+    harness.check(glyph.opacity === selectedGlyph.opacity, "selection changes glyph opacity instead of hue alone")
 
     // Icon colors follow the Omarchy menu reference: the theme foreground at
     // rest, the theme accent only while keyboard-selected. Hover cannot reach
@@ -240,7 +237,6 @@ ShellRoot {
       "glyph still uses a hard-coded blue tier")
     // Token equality above means a light palette would flow through unchanged;
     // omashell itself ships a single dark palette today.
-    harness.check(row.highlighted === false, "inactive row reports highlighted")
 
     // App images keep their original pixels: same source in every state and no
     // tint property on the Image item.
