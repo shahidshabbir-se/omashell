@@ -4,7 +4,7 @@ Omashell runs on Linux with Wayland and Hyprland. It is a Quickshell configurati
 
 ## User install (non-Nix)
 
-Install Quickshell, Hyprland, `jq`, Python 3, and the Omasnap build dependencies with your distribution's package manager. Omasnap requires CMake, Make, a C++23 compiler, `pkg-config`, `wayland-scanner`, Qt 6.8 development packages (including Qt Test), LayerShellQt, Wayland development files and protocols, and libdeflate. The installer also uses `curl`, `jq`, and `tar` to fetch its latest release source. If `omasnap` is already on `PATH`, the installer reuses it and does not need the Omasnap build dependencies. Then, from a checkout:
+Install Quickshell, Hyprland, `jq`, Python 3, `wl-clipboard`, `wtype`, and the Omasnap build dependencies with your distribution's package manager. The installer checks every tool listed below and stops when a required one is missing; it never installs distribution packages itself. `./install.sh --check` prints the full list with a feature name for each optional tool. Omasnap requires CMake, Make, a C++23 compiler, `pkg-config`, `wayland-scanner`, Qt 6.8 development packages (including Qt Test), LayerShellQt, Wayland development files and protocols, and libdeflate. The installer also uses `curl`, `jq`, and `tar` to fetch its latest release source. If `omasnap` is already on `PATH`, the installer reuses it and does not need the Omasnap build dependencies. Then, from a checkout:
 
 ```sh
 ./install.sh --check
@@ -13,6 +13,11 @@ Install Quickshell, Hyprland, `jq`, Python 3, and the Omasnap build dependencies
 
 This copies the shell to `${XDG_DATA_HOME:-~/.local/share}/omashell` and creates `~/.local/bin/omashell`. Add `~/.local/bin` to `PATH` if needed. To update, pull the checkout and rerun `./install.sh`. To uninstall, run `./install.sh --uninstall`; user settings and runtime state are preserved.
 
+The installer checks dependencies in these groups:
+
+- **Required.** `bash`, `python3`, `realpath`, `readlink`, `stat`, Quickshell (`qs` or `quickshell`), `hyprctl`, `jq`, `wl-copy`, `wl-paste`, and `wtype` (the clipboard picker pastes with it). Anything missing here aborts the install.
+- **Optional, by feature.** The shell starts without these and leaves the affected control unavailable: `nmcli` (network panel), `iw` (signal strength and link rate), `ip` and `qrencode` (QR share), `awk` (network and system scripts), `curl` (weather, speed tests, album art), `cava` (visualizer), `pactl`/`wpctl` (audio), `brightnessctl`, `awww` (wallpapers), `upower` (battery), `powerprofilesctl` (profiles), `bluetoothctl`, `timedatectl` (world clock), `systemd-inhibit` (stay awake), `systemd-run` (Display previews), `systemctl` (user service), and `xdg-open` (links and screenshots).
+- **Qt image format plugins.** PNG and JPEG previews come from Qt Base. WebP clipboard entries and WebP wallpapers need the separate plugin package (`qt6-imageformats` on Arch, `qt6-qtimageformats` on Fedora, `qt6-image-formats-plugins` on Debian family); without it those previews stay blank while the entries themselves still work.
 
 ### Wallpapers
 
@@ -47,7 +52,7 @@ To have the installer create and enable a user service:
 ./install.sh --enable-service --target graphical-session.target
 ```
 
-Use a session target that exists in your setup, such as `hyprland-session.target`. To remove only the Omashell-managed service:
+Use a session target that exists in your setup, such as `hyprland-session.target`. `--enable-service` needs a reachable systemd user manager (`systemctl --user`), so run it from your logged-in session rather than from a TTY login. The installer warns when systemd does not know the target unit but still writes the service; unmanaged service files are never touched. It enables the generated unit and restarts it, so rerunning `./install.sh` applies an update to the running shell, and a plain `./install.sh` also restarts an already-installed managed service. The unit starts Omashell after the target, keeps it in `session.slice`, and restarts it on failure. To remove only the Omashell-managed service:
 
 ```sh
 ./install.sh --disable-service
@@ -137,7 +142,7 @@ The picker follows [omacast’s Clipboard History](https://github.com/typecraft-
 
 - **↑/↓** selects an entry. **Enter** or a click restores it and attempts to paste into the app you came from; **Ctrl+Enter** (or **Shift+Enter**) only copies. Automatic paste needs `wtype` and uses **Ctrl+Shift+V** in terminals, **Shift+Insert** elsewhere. If focus changes or automatic paste is unavailable, paste manually.
 - **Ctrl+Shift+P** pins or unpins an entry. **Ctrl+D** deletes it, and **Ctrl+Shift+D** asks before clearing all unpinned entries. **Ctrl+O** opens a link, email, or file entry with `xdg-open`. **Escape** dismisses a menu first, then clears the query/filter, then closes the picker.
-- One `wl-paste` watcher collects text, images, and URI-list file selections. It skips offers marked sensitive and uses the focused app as a best-effort exclusion for common password managers. Add app IDs to `clipboard.disabledApplications` for more exclusions. Apps that omit sensitive hints can still expose secrets; disable recording when needed.
+- One `wl-paste` watcher collects text, images, and URI-list file selections. It skips offers marked sensitive and uses the focused app as a best-effort exclusion for common password managers. Add app IDs to `clipboard.disabledApplications` for more exclusions. Apps that omit sensitive hints can still expose secrets; disable recording when needed. Image entries are captured through `wl-clipboard` and pasted with `wtype`; WebP previews additionally need the Qt image format plugins described above.
 
 Turning recording off (`clipboard.enabled`) stops new captures but keeps the existing history readable, and unpinning or deleting still works. History is local and unencrypted, stored in the private `${XDG_STATE_HOME:-~/.local/state}/omashell/clipboard-history/` directory (`history.json` plus content-addressed payload files). Unpinned entries default to seven days, with a 1,000-entry / 32 MiB limit. Set `clipboard.historyDuration` to `P1D`, `P1W`, `P1M`, `P3M`, `P6M`, `P1Y`, or `unlimited`. Pinned entries are exempt. The previous SQLite history in `omashell/clipboard/` is left untouched and is not imported automatically. Neither Omarchy nor an omacast installation is required.
 
@@ -205,6 +210,7 @@ python3 -m unittest tests/clipboard/test_clipboard_io.py tests/launcher/test_lau
 ./tests/launcher/run-launcher-leaf-tests.sh
 ./tests/launcher/run-icon-theme-test.sh        # requires headless Sway
 ./tests/clipboard/run-clipboard-test.sh        # requires headless Sway and wl-clipboard
+./tests/clipboard/run-preview-render-test.sh   # requires the Qt qml runtime; prints SKIP without it
 ./tests/bar/runtime/run-panel-anchor-test.sh   # requires headless Sway and grim
 ./scripts/vendor-launcher-verify.sh
 ./lint.sh

@@ -21,6 +21,7 @@ usage() {
     'Use --omarchy-wallpapers all|THEME[,THEME...] to download backgrounds without prompting.' \
     'Use --no-omarchy-wallpapers to skip the download prompt.' \
     'Use --no-display-integration to leave your Hyprland Lua config untouched.' \
+    'Use --enable-service to create, enable, and restart a systemd user unit; it needs a running systemd user manager.' \
     'Installs or updates Omashell for the current user. User config and state are kept on uninstall.'
 }
 
@@ -77,21 +78,80 @@ service_dir=${XDG_CONFIG_HOME:-${HOME:?}/.config}/systemd/user
 service_file=$service_dir/omashell.service
 
 has_shell() { command -v qs >/dev/null 2>&1 || command -v quickshell >/dev/null 2>&1; }
+has_systemd_user() { command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; }
+unit_exists() { [[ -n $(systemctl --user list-unit-files --no-legend -- "$1" 2>/dev/null) ]]; }
+
+# Qt Base decodes PNG and JPEG, so clipboard and wallpaper previews work with it
+# alone. WebP and the other optional formats come from a separate plugin
+# package that a plain distribution install does not always pull in.
+qt_webp_plugin() {
+  local plugin_dir tool
+  local -a plugin_dirs=()
+  for tool in qtpaths6 qtpaths; do
+    if command -v "$tool" >/dev/null 2>&1; then
+      plugin_dirs+=("$($tool -query QT_INSTALL_PLUGINS 2>/dev/null)/imageformats")
+    fi
+  done
+  if [[ -n ${QT_PLUGIN_PATH:-} ]]; then
+    local entry
+    local IFS=:
+    for entry in $QT_PLUGIN_PATH; do plugin_dirs+=("$entry/imageformats"); done
+  fi
+  plugin_dirs+=(/usr/lib/qt6/plugins/imageformats /usr/lib64/qt6/plugins/imageformats
+    /usr/lib/x86_64-linux-gnu/qt6/plugins/imageformats)
+  for plugin_dir in "${plugin_dirs[@]}"; do
+    if compgen -G "$plugin_dir/*webp*" >/dev/null; then return 0; fi
+  done
+  return 1
+}
+
 check_dependencies() {
-  local missing=0 command_name
-  for command_name in bash python3 realpath readlink; do
+  local missing=0 command_name feature
+  for command_name in bash python3 realpath readlink stat; do
     if command -v "$command_name" >/dev/null 2>&1; then printf '  required: %s ✓\n' "$command_name"; else printf '  required: %s MISSING\n' "$command_name"; missing=1; fi
   done
+  if has_shell; then printf '  required: Quickshell ✓\n'; else printf '  required: qs/quickshell MISSING\n'; missing=1; fi
+  for command_name in hyprctl jq wl-copy wl-paste wtype; do
+    if command -v "$command_name" >/dev/null 2>&1; then printf '  required: %s ✓\n' "$command_name"; else printf '  required: %s MISSING\n' "$command_name"; missing=1; fi
+  done
+
+  printf '%s\n' '  optional tools, by feature:'
+  while IFS='|' read -r command_name feature; do
+    if command -v "$command_name" >/dev/null 2>&1; then
+      printf '  optional: %-16s ✓  %s\n' "$command_name" "$feature"
+    else
+      printf '  optional: %-16s not found  %s\n' "$command_name" "$feature"
+    fi
+  done <<'SPECS'
+nmcli|network panel
+iw|network signal and link rate
+ip|network QR share
+awk|network and system scripts
+curl|weather, speed tests, album art
+qrencode|network QR share image
+cava|audio visualizer
+pactl|audio output list
+wpctl|default audio output
+brightnessctl|brightness control
+awww|wallpaper setting
+upower|battery information
+powerprofilesctl|power profiles
+bluetoothctl|bluetooth panel
+timedatectl|world clock home zone
+systemd-inhibit|stay awake
+systemd-run|display preview watchdog
+systemctl|user service setup
+xdg-open|open links and screenshots
+SPECS
+
   if ! python3 -c 'import PIL' >/dev/null 2>&1; then
     printf '%s\n' '  optional: Python Pillow not found (wallpaper previews will not use the disk cache)'
   fi
-  if has_shell; then printf '  required: Quickshell ✓\n'; else printf '  required: qs/quickshell MISSING\n'; missing=1; fi
-  for command_name in hyprctl jq wl-copy wl-paste; do
-    if command -v "$command_name" >/dev/null 2>&1; then printf '  required: %s ✓\n' "$command_name"; else printf '  required: %s MISSING\n' "$command_name"; missing=1; fi
-  done
-  for command_name in nmcli curl wpctl pactl cava awww upower powerprofilesctl bluetoothctl qrencode ip xdg-open wtype; do
-    if command -v "$command_name" >/dev/null 2>&1; then printf '  optional: %s ✓\n' "$command_name"; else printf '  optional: %s not found\n' "$command_name"; fi
-  done
+  if qt_webp_plugin; then
+    printf '%s\n' '  optional: Qt WebP image plugin ✓ (WebP clipboard and wallpaper previews)'
+  else
+    printf '%s\n' '  optional: Qt WebP image plugin not found (WebP clipboard and wallpaper previews stay blank; install qt6-imageformats or qt6-qtimageformats)'
+  fi
 
   if command -v omasnap >/dev/null 2>&1 || { [[ -f $target/.omasnap-install ]] && [[ -x $target/bin/omasnap ]]; }; then
     printf '  screenshot tool: omasnap ✓\n'
@@ -193,6 +253,13 @@ if [[ $enable_service == true ]]; then
     printf '%s\n' 'install.sh: systemctl is required to enable the user service.' >&2
     exit 127
   fi
+  if ! has_systemd_user; then
+    printf '%s\n' 'install.sh: --enable-service needs a reachable systemd user manager; run it from your logged-in session or start Omashell from Hyprland instead.' >&2
+    exit 127
+  fi
+  if ! unit_exists "$service_target"; then
+    printf 'install.sh: warning: no systemd user unit named %s; choose a target that exists in your session, such as hyprland-session.target.\n' "$service_target" >&2
+  fi
   if [[ -e $service_file ]] && { [[ -L $service_file ]] || ! grep -Fq '# Managed by Omashell install.sh' "$service_file"; }; then
     printf 'install.sh: refusing to overwrite unmanaged service %s\n' "$service_file" >&2
     exit 1
@@ -283,6 +350,7 @@ PartOf=$service_target
 
 [Service]
 Type=simple
+Slice=session.slice
 Environment=OMASHELL_ROOT=$target
 Environment=QT_QPA_PLATFORM=wayland
 ExecStart=$target/bin/omashell
@@ -293,7 +361,14 @@ RestartSec=3
 WantedBy=$service_target
 SERVICE
   systemctl --user daemon-reload
-  systemctl --user enable --now omashell.service
+  systemctl --user enable omashell.service
+  # restart also starts an inactive unit, and it replaces a shell left running
+  # by the previous install so an update takes effect immediately.
+  systemctl --user restart omashell.service
+elif [[ -e $service_file && ! -L $service_file ]] \
+  && grep -Fq '# Managed by Omashell install.sh' "$service_file" && has_systemd_user; then
+  printf '%s\n' 'Restarting the existing Omashell user service.'
+  systemctl --user restart omashell.service
 fi
 
 printf 'Installed Omashell in %s\n' "$target"

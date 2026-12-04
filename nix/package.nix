@@ -23,6 +23,7 @@
   upower,
   tzdata,
   bluez,
+  iw,
   wl-clipboard,
   wtype,
   qrencode,
@@ -53,6 +54,7 @@ let
     upower
     tzdata
     bluez
+    iw
     wl-clipboard
     wtype
     qrencode

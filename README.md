@@ -84,13 +84,13 @@ See [`modules/bar/WidgetRegistry.qml`](modules/bar/WidgetRegistry.qml) for widge
 
 ## Dependencies
 
-Omashell needs a **Wayland session running Hyprland**, plus Quickshell. For a user install, the launcher and installer also check for Bash, Python 3, `realpath`, `readlink`, `hyprctl`, `jq`, `wl-copy`, and `wl-paste`. Timezone data is used by the world clock. A Nerd Font such as JetBrainsMono Nerd Font is needed for the intended icons.
+Omashell needs a **Wayland session running Hyprland**, plus Quickshell. For a user install, the launcher and installer also check for Bash, Python 3, `realpath`, `readlink`, `stat`, `hyprctl`, `jq`, `wl-copy`, `wl-paste`, and `wtype`. Timezone data is used by the world clock. A Nerd Font such as JetBrainsMono Nerd Font is needed for the intended icons.
 
 Other tools and services are only needed for the features you use:
 
 | Feature | Dependencies |
 |---|---|
-| Network, Wi-Fi, and DNS | NetworkManager and `nmcli`; `ip` for network details; `qrencode` for Wi-Fi sharing |
+| Network, Wi-Fi, and DNS | NetworkManager and `nmcli`; `iw` for signal strength and link rate; `ip` for network details; `qrencode` for Wi-Fi sharing |
 | Audio and visualizer | PipeWire/WirePlumber (`wpctl`), `pactl`; `cava` for the visualizer |
 | Bluetooth | BlueZ and `bluetoothctl` |
 | Battery and power profiles | UPower; `powerprofilesctl` from power-profiles-daemon for profile controls |
@@ -98,6 +98,7 @@ Other tools and services are only needed for the features you use:
 | Stay awake | `systemd-inhibit` and a working systemd inhibitor service |
 | Screenshots | `omasnap`; `xdg-open` to open saved images |
 | Clipboard history | `wl-copy` and `wl-paste` (wl-clipboard); `wtype` for automatic paste |
+| Image previews | Qt 6 image format plugins for WebP (`qt6-imageformats` on Arch); PNG and JPEG work without them |
 | [Display settings](docs/installation.md#display-settings-panel) | `brightnessctl` for laptop brightness; Hyprland Lua configuration and `systemd-run` with a user manager for mode previews |
 
 Notification delivery requires the shell to own the desktop notification service; another running notification daemon can prevent it from registering. The installer can build Omasnap if it is not already available; that requires additional build tools and libraries listed in the [installation guide](docs/installation.md).
