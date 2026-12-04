@@ -668,15 +668,14 @@ Scope {
       root.confirmation = null
       return
     }
-    if (root.query !== "") {
-      root.query = ""
-      root.resetInput()
+    // The clipboard view is a picker, not a search page: Escape dismisses the
+    // window in one press instead of dropping the user into the app search.
+    if (root.clipboardView) {
+      root.close()
       return
     }
-    // Escape pops the clipboard view back to the search first, as omacast does;
-    // one more Escape closes the window.
-    if (root.clipboardView) {
-      root.viewKind = "root"
+    if (root.query !== "") {
+      root.query = ""
       root.resetInput()
       return
     }

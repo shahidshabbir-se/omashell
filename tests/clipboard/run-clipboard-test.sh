@@ -162,6 +162,16 @@ wtype -M ctrl -k Return -m ctrl
 wait_for opened false
 wl-paste --type 'text/plain;charset=utf-8' --no-newline > "$work/copy.txt"
 cmp "$work/text" "$work/copy.txt"
+
+# A single Escape dismisses the clipboard view; it must not drop the user into
+# the app search first. The view kind proves no navigation happened.
+clipboard_view() { [[ $(call view 2>/dev/null) == clipboard ]]; }
+call toggle
+wait_for opened true
+sleep .25
+wtype -k Escape
+wait_for opened false
+clipboard_view
 call showTarget
 target_focused() { [[ $(call targetFocused 2>/dev/null) == true ]]; }
 wait_for target_focused
